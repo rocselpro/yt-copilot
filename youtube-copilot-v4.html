@@ -1,0 +1,2060 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<title>YouTube Copilot</title>
+
+<!-- PWA iOS -->
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="YT Copilot"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="theme-color" content="#080809"/>
+
+<!-- Icônes iOS (générées inline SVG → PNG via canvas au runtime) -->
+<link rel="apple-touch-icon" href="icon-180.png"/>
+<link rel="apple-touch-icon" sizes="152x152" href="icon-152.png"/>
+<link rel="apple-touch-icon" sizes="167x167" href="icon-167.png"/>
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"/>
+
+<!-- Manifest PWA -->
+<link rel="manifest" href="manifest.json"/>
+
+<!-- Splash screens iOS (safe area) -->
+<style>
+  body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  #app { height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+</style>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCcIhZHVyXEO6lyEMhyx3daaPZQqlXgnY8",
+  authDomain: "copilot-12856.firebaseapp.com",
+  projectId: "copilot-12856",
+  storageBucket: "copilot-12856.firebasestorage.app",
+  messagingSenderId: "572644160721",
+  appId: "1:572644160721:web:9a47b10d32946cdbc001f0"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+window._db = db;
+window._fbReady = true;
+
+window.fbGet = async(path) => {
+  const snap = await getDoc(doc(db, ...path.split('/')));
+  return snap.exists() ? snap.data() : null;
+};
+window.fbSet = async(path, data) => {
+  await setDoc(doc(db, ...path.split('/')), data, { merge: true });
+};
+window.fbCollection = async(path) => {
+  const snap = await getDocs(collection(db, path));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+};
+window.fbAdd = async(path, data) => {
+  const ref = await addDoc(collection(db, path), data);
+  return ref.id;
+};
+window.fbUpdate = async(path, data) => {
+  await updateDoc(doc(db, ...path.split('/')), data);
+};
+window.fbDelete = async(path) => {
+  await deleteDoc(doc(db, ...path.split('/')));
+};
+
+window.dispatchEvent(new Event('firebase-ready'));
+</script>
+
+<style>
+:root {
+  --bg:#080809;--surface:#0f0f12;--surface2:#16161b;--surface3:#1c1c23;
+  --border:#1e1e26;--border2:#2a2a35;
+  --accent:#ff3e3e;--accent2:#ff6b35;
+  --text:#eaeaf0;--text2:#9898b0;--muted:#4a4a60;
+  --green:#22c55e;--yellow:#f59e0b;--blue:#3b82f6;--purple:#a855f7;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;display:flex;flex-direction:column}
+::-webkit-scrollbar{width:3px;height:3px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.mono{font-family:'DM Mono',monospace}
+
+/* BOOT SCREEN */
+#boot-screen{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1000;gap:16px}
+#boot-screen.hidden{display:none}
+.boot-logo{width:52px;height:52px;background:var(--accent);border-radius:14px;display:flex;align-items:center;justify-content:center}
+.boot-logo svg{width:28px;height:28px;fill:white}
+.boot-title{font-size:22px;font-weight:800}
+.boot-sub{font-size:11px;font-family:'DM Mono',monospace;color:var(--muted)}
+.boot-bar{width:200px;height:2px;background:var(--border2);border-radius:2px;overflow:hidden;margin-top:8px}
+.boot-fill{height:100%;background:var(--accent);border-radius:2px;animation:bootfill 1.5s ease forwards}
+@keyframes bootfill{0%{width:0%}60%{width:70%}100%{width:100%}}
+
+/* APP */
+#app{display:flex;flex:1;overflow:hidden;height:100vh;opacity:0;transition:opacity .4s}
+#app.visible{opacity:1}
+
+/* SIDEBAR */
+#sidebar{width:225px;min-width:225px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+.sidebar-header{padding:20px 17px 16px;border-bottom:1px solid var(--border)}
+.logo-wrap{display:flex;align-items:center;gap:10px}
+.logo-mark{width:33px;height:33px;background:var(--accent);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.logo-mark svg{width:18px;height:18px;fill:white}
+.logo-name{font-size:14px;font-weight:800}
+.logo-ver{font-size:9px;color:var(--muted);font-family:'DM Mono',monospace}
+.sync-row{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:10px;font-family:'DM Mono',monospace;color:var(--muted)}
+.sync-dot{width:5px;height:5px;border-radius:50%;background:var(--muted);transition:background .3s;flex-shrink:0}
+.sync-dot.synced{background:var(--green);box-shadow:0 0 5px rgba(34,197,94,.5);animation:pulse 2s infinite}
+.sync-dot.syncing{background:var(--yellow)}
+.sync-dot.err{background:var(--accent)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+.nav-group{padding:12px 17px 4px;font-size:9px;font-family:'DM Mono',monospace;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:9px;padding:8px 17px;cursor:pointer;font-size:12px;font-weight:600;color:var(--text2);border-left:2px solid transparent;transition:all .12s}
+.nav-item:hover{color:var(--text);background:rgba(255,255,255,.02)}
+.nav-item.active{color:var(--text);border-left-color:var(--accent);background:rgba(255,62,62,.05)}
+.nav-item svg{width:13px;height:13px;flex-shrink:0;opacity:.7}
+.nav-item.active svg{opacity:1}
+.nav-pill{margin-left:auto;background:var(--accent);color:white;font-size:9px;font-family:'DM Mono',monospace;padding:1px 5px;border-radius:3px}
+.nav-pill.yl{background:var(--yellow)}
+.nav-pill.gr{background:rgba(34,197,94,.15);color:var(--green)}
+
+.sidebar-footer{margin-top:auto;padding:13px 17px;border-top:1px solid var(--border)}
+.ch-row{display:flex;align-items:center;gap:9px}
+.ch-av{width:33px;height:33px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:white;flex-shrink:0;overflow:hidden}
+.ch-av img{width:100%;height:100%;object-fit:cover}
+.ch-name{font-size:11px;font-weight:700}
+.ch-subs{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace}
+
+/* MAIN */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;height:50px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.topbar-title{font-size:14px;font-weight:800}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.last-sync-txt{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace}
+.content{flex:1;overflow-y:auto;padding:20px 24px}
+
+/* BUTTONS */
+.btn{padding:6px 13px;font-family:'Syne',sans-serif;font-size:11px;font-weight:700;border-radius:6px;cursor:pointer;transition:all .12s;border:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.btn-p{background:var(--accent);color:white}.btn-p:hover{background:#e62e2e}
+.btn-g{background:var(--surface2);color:var(--text2);border:1px solid var(--border2)}.btn-g:hover{color:var(--text);border-color:var(--muted)}
+.btn-d{background:rgba(255,62,62,.1);color:var(--accent);border:1px solid rgba(255,62,62,.2)}.btn-d:hover{background:rgba(255,62,62,.2)}
+.btn-sm{padding:4px 9px;font-size:10px}
+
+/* CARDS */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+.card-title{font-size:9px;font-weight:700;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:12px;font-family:'DM Mono',monospace;display:flex;align-items:center;justify-content:space-between}
+
+/* STAT */
+.sv{font-size:24px;font-weight:800;line-height:1}
+.sl{font-size:11px;color:var(--text2);margin-top:3px}
+.sd{font-size:10px;font-family:'DM Mono',monospace;margin-top:4px}
+.up{color:var(--green)}.dn{color:var(--accent)}.nt{color:var(--muted)}
+
+/* ALERTS */
+.al-item{display:flex;align-items:flex-start;gap:9px;padding:9px 12px;border-radius:8px;margin-bottom:6px;border-left:3px solid}
+.al-red{background:rgba(255,62,62,.06);border-color:var(--accent)}
+.al-yellow{background:rgba(245,158,11,.06);border-color:var(--yellow)}
+.al-green{background:rgba(34,197,94,.06);border-color:var(--green)}
+.al-blue{background:rgba(59,130,246,.06);border-color:var(--blue)}
+.al-title{font-size:11px;font-weight:700}
+.al-sub{font-size:10px;color:var(--text2);margin-top:1px}
+
+/* TABLE */
+.dt{width:100%;border-collapse:collapse}
+.dt th{text-align:left;padding:8px 12px;font-size:9px;font-family:'DM Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:1px;border-bottom:1px solid var(--border);font-weight:500}
+.dt td{padding:9px 12px;font-size:11px;border-bottom:1px solid rgba(30,30,38,.7);vertical-align:middle}
+.dt tr:hover td{background:rgba(255,255,255,.012)}
+.dt tr:last-child td{border-bottom:none}
+
+/* BADGES */
+.badge{display:inline-flex;align-items:center;padding:2px 6px;border-radius:3px;font-size:9px;font-family:'DM Mono',monospace;font-weight:500}
+.bg{background:rgba(34,197,94,.12);color:var(--green)}
+.br{background:rgba(255,62,62,.12);color:var(--accent)}
+.by{background:rgba(245,158,11,.12);color:var(--yellow)}
+.bb{background:rgba(59,130,246,.12);color:var(--blue)}
+
+/* PROGRESS */
+.pb{height:3px;background:var(--border2);border-radius:2px;overflow:hidden}
+.pf{height:100%;border-radius:2px}
+
+/* GRIDS */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:13px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}
+@media(max-width:1200px){.g4{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr}}
+@media(max-width:800px){.g2,.g3,.g4{grid-template-columns:1fr}}
+
+/* SECTION */
+.sh{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px;gap:10px}
+.st{font-size:16px;font-weight:800}
+.ss{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:2px}
+
+/* PAGES */
+.page{display:none}.page.active{display:block}
+
+/* KANBAN */
+.kb-wrap{display:flex;gap:11px;overflow-x:auto;padding-bottom:6px;min-height:380px}
+.kcol{min-width:190px;width:190px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;flex-shrink:0;display:flex;flex-direction:column}
+.kcol-head{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;font-family:'DM Mono',monospace;color:var(--text2);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.kcnt{background:var(--surface2);border:1px solid var(--border2);color:var(--muted);font-size:9px;padding:1px 5px;border-radius:3px}
+.kcard{background:var(--surface2);border:1px solid var(--border2);border-radius:7px;padding:9px 10px 9px 14px;margin-bottom:6px;cursor:grab;transition:all .12s;position:relative}
+.kcard:hover{transform:translateY(-1px);box-shadow:0 4px 10px rgba(0,0,0,.3)}
+.kcard.dragging{opacity:.3;cursor:grabbing}
+.kcard-title{font-size:10px;font-weight:700;line-height:1.4;margin-bottom:6px;color:var(--text)}
+.kcard-meta{font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;display:flex;align-items:center;justify-content:space-between}
+.kcard-del{position:absolute;top:4px;right:5px;width:14px;height:14px;border-radius:3px;background:transparent;color:var(--muted);font-size:10px;display:none;align-items:center;justify-content:center;cursor:pointer;border:none;line-height:1}
+.kcard:hover .kcard-del{display:flex}
+.kcard-del:hover{background:rgba(255,62,62,.15);color:var(--accent)}
+.kcard-bar{position:absolute;left:0;top:0;width:3px;height:100%;border-radius:7px 0 0 7px;opacity:.7}
+.kdrop{border:1px dashed var(--border2);border-radius:5px;min-height:36px;margin-top:4px;display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;opacity:0;transition:opacity .15s}
+.kcol.dragover .kdrop{opacity:1}
+
+/* IDEAS */
+.idea-card{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;transition:border-color .12s}
+.idea-card:hover{border-color:var(--border2)}
+.idea-score{width:38px;height:38px;flex-shrink:0;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+.sca{background:rgba(34,197,94,.12);color:var(--green)}
+.scb{background:rgba(245,158,11,.12);color:var(--yellow)}
+.scc{background:rgba(255,62,62,.12);color:var(--accent)}
+.idea-info{flex:1}
+.idea-title{font-size:12px;font-weight:700;margin-bottom:3px}
+.idea-tags{display:flex;gap:4px;flex-wrap:wrap}
+.itag{font-size:9px;font-family:'DM Mono',monospace;color:var(--muted);background:var(--surface);border:1px solid var(--border);padding:1px 5px;border-radius:3px}
+
+/* LIVE */
+.ci{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer}
+.ci:last-child{border-bottom:none}
+.cb{width:14px;height:14px;border:1.5px solid var(--muted);border-radius:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.cb.on{background:var(--green);border-color:var(--green)}
+.cb.on::after{content:'✓';font-size:9px;color:white;font-weight:800}
+.ci.done .cl{color:var(--muted);text-decoration:line-through}
+.cl{font-size:11px}
+
+/* INPUTS */
+textarea,input[type=text],input[type=number],select{background:var(--surface2);border:1px solid var(--border2);border-radius:7px;color:var(--text);padding:8px 11px;font-family:'DM Mono',monospace;font-size:11px;width:100%;outline:none;transition:border-color .15s}
+textarea:focus,input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--accent)}
+textarea{resize:vertical}
+select option{background:var(--surface2)}
+.fl{font-size:9px;font-family:'DM Mono',monospace;color:var(--text2);display:block;margin-bottom:3px;text-transform:uppercase;letter-spacing:.8px}
+
+/* MODALS */
+.modal-bg{position:fixed;inset:0;background:rgba(8,8,9,.82);z-index:500;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-bg.hidden{display:none}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:12px;padding:24px 26px;width:460px;max-width:95vw}
+.modal-title{font-size:14px;font-weight:800;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between}
+.mc{cursor:pointer;color:var(--muted);font-size:18px;line-height:1;transition:color .12s}.mc:hover{color:var(--text)}
+.fg{margin-bottom:11px}
+
+/* TOAST */
+#toast{position:fixed;bottom:20px;right:20px;background:var(--surface);border:1px solid var(--border2);padding:9px 14px;border-radius:8px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:7px;transform:translateY(60px);opacity:0;transition:all .2s;z-index:900;max-width:300px}
+#toast.show{transform:translateY(0);opacity:1}
+.tdot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+
+/* MISC */
+.spin{width:14px;height:14px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:sp .6s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+.skel{background:linear-gradient(90deg,var(--surface2) 25%,var(--surface3) 50%,var(--surface2) 75%);background-size:200% 100%;animation:shim 1.4s infinite;border-radius:4px}
+@keyframes shim{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.empty{text-align:center;padding:44px 20px;color:var(--muted)}
+.empty svg{width:36px;height:36px;margin:0 auto 10px;opacity:.25}
+.empty h3{font-size:13px;font-weight:700;color:var(--text2);margin-bottom:5px}
+.empty p{font-size:11px;font-family:'DM Mono',monospace;line-height:1.6}
+/* AI ANALYSIS */
+.ai-video-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:12px;transition:border-color .15s}
+.ai-video-card:hover{border-color:var(--border2)}
+.ai-video-header{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
+.ai-video-thumb{width:80px;height:46px;border-radius:6px;background:var(--surface3);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:18px}
+.ai-video-thumb img{width:100%;height:100%;object-fit:cover}
+.ai-video-meta{flex:1}
+.ai-video-title{font-size:12px;font-weight:700;margin-bottom:4px;line-height:1.4}
+.ai-video-tags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+.ai-score-ring{width:52px;height:52px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;border:2.5px solid}
+.ai-section{background:var(--surface2);border-radius:8px;padding:10px 13px;margin-bottom:8px}
+.ai-section-title{font-size:9px;font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:5px}
+.ai-section-content{font-size:11px;line-height:1.6;color:var(--text2)}
+.ai-points{display:flex;flex-direction:column;gap:4px}
+.ai-point{display:flex;align-items:flex-start;gap:6px;font-size:11px;color:var(--text2);line-height:1.5}
+.ai-point::before{content:'';width:5px;height:5px;border-radius:50%;margin-top:6px;flex-shrink:0}
+.ai-point.pos::before{background:var(--green)}
+.ai-point.neg::before{background:var(--accent)}
+.ai-point.tip::before{background:var(--blue)}
+.ai-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+/* TREND CARDS */
+.trend-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:14px;transition:border-color .15s}
+.trend-card:hover{border-color:var(--border2)}
+.trend-rank{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex-shrink:0}
+.trend-info{flex:1}
+.trend-title{font-size:12px;font-weight:700;margin-bottom:3px}
+.trend-meta{font-size:10px;font-family:'DM Mono',monospace;color:var(--muted)}
+.trend-score-bar{width:90px;flex-shrink:0}
+.tsb{font-size:11px;font-weight:700;margin-bottom:3px;text-align:right}
+/* BADGES PERF */
+.perf-badge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:10px;font-size:9px;font-family:'DM Mono',monospace;font-weight:600}
+.pb-fire{background:rgba(255,62,62,.12);color:var(--accent);border:1px solid rgba(255,62,62,.2)}
+.pb-gold{background:rgba(245,158,11,.12);color:var(--yellow);border:1px solid rgba(245,158,11,.2)}
+.pb-ok{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.2)}
+.pb-low{background:rgba(148,148,176,.1);color:var(--muted);border:1px solid rgba(148,148,176,.1)}
+
+hr.div{border:none;border-top:1px solid var(--border);margin:14px 0}
+
+</style>
+</head>
+<body>
+
+<!-- BOOT SCREEN -->
+<div id="boot-screen">
+  <div class="boot-logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+  <div class="boot-title">YouTube Copilot</div>
+  <div class="boot-sub">Connexion Firebase &amp; YouTube…</div>
+  <div class="boot-bar"><div class="boot-fill"></div></div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <!-- SIDEBAR -->
+  <nav id="sidebar">
+    <div class="sidebar-header">
+      <div class="logo-wrap">
+        <div class="logo-mark"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+        <div><div class="logo-name">YT Copilot</div><div class="logo-ver">Firebase · API v3</div></div>
+      </div>
+      <div class="sync-row">
+        <div class="sync-dot synced" id="sync-dot"></div>
+        <span id="sync-label">Synced</span>
+      </div>
+    </div>
+
+    <div class="nav-group">Général</div>
+    <div class="nav-item active" onclick="nav('dashboard',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Dashboard
+    </div>
+
+    <div class="nav-group">Contenu</div>
+    <div class="nav-item" onclick="nav('videos',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/></svg>
+      Analyse vidéos
+      <span class="nav-pill" id="pill-vids">—</span>
+    </div>
+    <div class="nav-item" onclick="nav('analytics',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      Analytics
+    </div>
+    <div class="nav-item" onclick="nav('ideas',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+      Idées de vidéos
+      <span class="nav-pill yl" id="pill-ideas">0</span>
+    </div>
+    <div class="nav-item" onclick="nav('planning',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+      Planning
+    </div>
+    <div class="nav-item" onclick="nav('live',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.49m-8.48-.01a6 6 0 010-8.49m11.31-2.82a10 10 0 010 14.14m-14.14 0a10 10 0 010-14.14"/></svg>
+      Préparation live
+    </div>
+
+    <div class="nav-group">Intelligence</div>
+    <div class="nav-item" onclick="nav('ai-analysis',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-2"/></svg>
+      Analyse IA
+      <span class="nav-pill" style="background:linear-gradient(90deg,var(--accent),var(--purple))">IA</span>
+    </div>
+    <div class="nav-item" onclick="nav('compare',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+      Comparaison chaîne
+    </div>
+    <div class="nav-item" onclick="nav('trends',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+      Tendances niche
+      <span class="nav-pill gr">NEW</span>
+    </div>
+
+    <div class="nav-group">Système</div>
+    <div class="nav-item" onclick="nav('settings',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      Paramètres
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="ch-row">
+        <div class="ch-av" id="ch-av">?</div>
+        <div><div class="ch-name" id="ch-name">Chargement…</div><div class="ch-subs" id="ch-subs">—</div></div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <div id="main">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="topbar-title" id="topbar-title">Dashboard</div>
+        <div id="topbar-badge" style="display:none;font-size:10px;font-family:'DM Mono',monospace;background:var(--surface2);border:1px solid var(--border2);padding:2px 7px;border-radius:4px;color:var(--muted)"></div>
+      </div>
+      <div class="topbar-right">
+        <span class="last-sync-txt" id="last-sync">—</span>
+        <button class="btn btn-g btn-sm" onclick="refreshYT()" id="btn-refresh">
+          <svg width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+          Sync YouTube
+        </button>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="page-dashboard" class="page active content">
+      <div class="g4" style="margin-bottom:14px">
+        <div class="card"><div class="card-title">Abonnés</div><div class="sv skel" id="s-subs" style="height:26px;width:80px"> </div><div class="sl">Total chaîne</div></div>
+        <div class="card"><div class="card-title">Vues totales</div><div class="sv skel" id="s-views" style="height:26px;width:80px"> </div><div class="sl">Toutes vidéos</div></div>
+        <div class="card"><div class="card-title">Vidéos publiées</div><div class="sv skel" id="s-vids" style="height:26px;width:60px"> </div><div class="sl">Total chaîne</div></div>
+        <div class="card"><div class="card-title">Dernière vidéo</div><div class="sv skel" id="s-last" style="height:26px;width:110px"> </div><div class="sl" id="s-last-d" style="margin-top:4px"></div></div>
+      </div>
+      <div class="g2" style="margin-bottom:14px">
+        <div class="card">
+          <div class="card-title">⚡ Insights &amp; alertes</div>
+          <div id="dash-alerts"><div class="al-item al-blue"><div><div class="al-title">Connexion en cours…</div><div class="al-sub">Récupération des données YouTube</div></div></div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">📅 Rappels &amp; events</div>
+          <div id="dash-reminders"><div style="color:var(--muted);font-size:11px;font-family:'DM Mono',monospace">Aucun rappel — ajoute des événements dans le planning.</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Dernières vidéos <span style="font-weight:400;font-family:'DM Mono',monospace">— temps réel YouTube API</span></div>
+        <div id="dash-recent" style="color:var(--muted);font-size:11px;font-family:'DM Mono',monospace">Chargement…</div>
+      </div>
+    </div>
+
+    <!-- ANALYSE VIDÉOS -->
+    <div id="page-videos" class="page content">
+      <div class="sh">
+        <div><div class="st">Analyse vidéos</div><div class="ss" id="vids-sub">Chargement…</div></div>
+        <div style="display:flex;gap:7px">
+          <select id="vids-sort" style="width:auto" onchange="renderVidsTable()">
+            <option value="views">Trier : vues</option>
+            <option value="date">Trier : date</option>
+            <option value="likes">Trier : likes</option>
+          </select>
+          <button class="btn btn-g btn-sm" onclick="refreshYT()">↻ Sync</button>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table class="dt">
+          <thead><tr><th>Titre</th><th>Vues</th><th>Likes</th><th>Comments</th><th>Durée</th><th>Publié</th><th>Statut</th></tr></thead>
+          <tbody id="vids-tbody"><tr><td colspan="7" style="text-align:center;padding:36px;color:var(--muted);font-family:'DM Mono',monospace">Chargement…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ANALYTICS -->
+    <div id="page-analytics" class="page content">
+      <div class="sh">
+        <div><div class="st">Analytics</div><div class="ss">Données YouTube Data API v3 · réelles</div></div>
+        <button class="btn btn-g btn-sm" onclick="refreshYT()">↻ Sync YouTube</button>
+      </div>
+      <div class="g4" style="margin-bottom:13px">
+        <div class="card"><div class="card-title">Total vues</div><div class="sv" id="an-views">—</div></div>
+        <div class="card"><div class="card-title">Top vidéo</div><div style="font-size:11px;font-weight:700;line-height:1.4;margin-top:4px" id="an-top">—</div></div>
+        <div class="card"><div class="card-title">Engagement moyen</div><div class="sv" id="an-eng">—</div><div class="sd nt">likes / vues</div></div>
+        <div class="card"><div class="card-title">Publiées ce mois</div><div class="sv" id="an-month">—</div></div>
+      </div>
+      <div class="g2" style="margin-bottom:13px">
+        <div class="card"><div class="card-title">Top 8 vidéos — Vues</div><div class="chart-wrap" style="height:210px"><canvas id="ch-views"></canvas></div></div>
+        <div class="card"><div class="card-title">Likes par vidéo</div><div class="chart-wrap" style="height:210px"><canvas id="ch-likes"></canvas></div></div>
+      </div>
+      <div class="g3">
+        <div class="card"><div class="card-title">Publications / mois</div><div class="chart-wrap" style="height:170px"><canvas id="ch-months"></canvas></div></div>
+        <div class="card"><div class="card-title">Durées (minutes)</div><div class="chart-wrap" style="height:170px"><canvas id="ch-dur"></canvas></div></div>
+        <div class="card"><div class="card-title">Vues cumulées</div><div class="chart-wrap" style="height:170px"><canvas id="ch-cum"></canvas></div></div>
+      </div>
+    </div>
+
+    <!-- IDÉES -->
+    <div id="page-ideas" class="page content">
+      <div class="sh">
+        <div><div class="st">Idées de vidéos</div><div class="ss" id="ideas-sub">0 idée · Firestore</div></div>
+        <button class="btn btn-p btn-sm" onclick="openIdeaModal()">+ Nouvelle idée</button>
+      </div>
+      <div id="ideas-list">
+        <div class="empty"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><h3>Aucune idée</h3><p>Clique sur "+ Nouvelle idée" pour démarrer.</p></div>
+      </div>
+    </div>
+
+    <!-- PLANNING -->
+    <div id="page-planning" class="page content">
+      <div class="sh">
+        <div><div class="st">Planning contenu</div><div class="ss">Kanban · sauvegardé en temps réel dans Firestore</div></div>
+        <button class="btn btn-p btn-sm" onclick="openKModal()">+ Nouvelle carte</button>
+      </div>
+      <div class="kb-wrap" id="kb-board"></div>
+    </div>
+
+    <!-- LIVE -->
+    <div id="page-live" class="page content">
+      <div class="sh">
+        <div><div class="st">Préparation live</div><div class="ss">Sauvegarde automatique Firestore</div></div>
+        <button class="btn btn-p btn-sm" onclick="saveLive()">💾 Sauvegarder</button>
+      </div>
+      <div class="g2" style="align-items:start">
+        <div style="display:flex;flex-direction:column;gap:13px">
+          <div class="card">
+            <div class="card-title">Infos du live</div>
+            <div class="fg"><label class="fl">Titre</label><input type="text" id="lv-title" placeholder="Titre du live…"/></div>
+            <div class="fg"><label class="fl">Date &amp; heure</label><input type="text" id="lv-date" placeholder="Vendredi 14 mars · 20:00"/></div>
+            <div class="fg"><label class="fl">Description</label><textarea id="lv-desc" rows="3" placeholder="Accroche affichée sous le live…"></textarea></div>
+            <div class="fg"><label class="fl">Durée prévue</label><input type="text" id="lv-dur" placeholder="1h30"/></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Notes de préparation</div>
+            <textarea id="lv-notes" rows="9" placeholder="— Points à aborder&#10;— Questions fréquentes&#10;— Annonces prévues&#10;— Timestamps…"></textarea>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Checklist <span class="mono" style="color:var(--muted);font-size:9px" id="ck-progress">0 / 0</span></div>
+          <div id="ck-list"></div>
+          <hr class="div"/>
+          <div style="display:flex;gap:7px;margin-bottom:11px">
+            <input type="text" id="ck-new" placeholder="Nouvel élément…" style="flex:1" onkeydown="if(event.key==='Enter')addCkItem()"/>
+            <button class="btn btn-g btn-sm" onclick="addCkItem()">+</button>
+          </div>
+          <div style="background:var(--surface2);border-radius:7px;padding:10px 12px">
+            <div class="pb" style="height:5px"><div class="pf" id="ck-pf" style="width:0%;background:linear-gradient(90deg,var(--accent),var(--accent2))"></div></div>
+            <div style="font-size:9px;color:var(--muted);margin-top:5px;font-family:'DM Mono',monospace" id="ck-pct">0% complété</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div id="page-settings" class="page content">
+      <div class="sh">
+        <div><div class="st">Paramètres</div><div class="ss">YouTube API · Firebase · préférences</div></div>
+        <button class="btn btn-p btn-sm" onclick="saveSettings()">💾 Sauvegarder</button>
+      </div>
+      <div class="g2" style="align-items:start">
+        <div class="card">
+          <div class="card-title">YouTube Data API v3</div>
+          <div class="fg"><label class="fl">Clé API</label><input type="text" id="s-yt-key" value="AIzaSyD7GVi1xZNoh3ExQtVps19zPxtXMmhg_7U"/></div>
+          <div class="fg"><label class="fl">Channel ID</label><input type="text" id="s-ch-id" placeholder="UCxxxxxxxxxxxxxxxx"/><div style="font-size:9px;color:var(--muted);margin-top:3px;font-family:'DM Mono',monospace">À renseigner : ta page YouTube → À propos → Partager → Copier l'ID</div></div>
+          <div class="fg"><label class="fl">Nb vidéos à charger (max 50)</label><input type="number" id="s-max" value="25" min="5" max="50"/></div>
+          <button class="btn btn-g btn-sm" onclick="testYT()" style="margin-top:5px">Tester la connexion</button>
+          <div id="yt-test" style="font-size:10px;font-family:'DM Mono',monospace;margin-top:7px"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Firebase Firestore</div>
+          <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);border-radius:7px;padding:10px 13px;margin-bottom:12px;font-size:10px;font-family:'DM Mono',monospace">
+            <div style="color:var(--green);font-weight:700;margin-bottom:3px">✓ Connecté — copilot-12856</div>
+            <div style="color:var(--text2)">Firestore initialisé · Idées, Kanban, Live sauvegardés</div>
+          </div>
+          <div class="fg"><label class="fl">Project ID</label><input type="text" value="copilot-12856" readonly style="opacity:.6"/></div>
+          <div class="fg"><label class="fl">Auth Domain</label><input type="text" value="copilot-12856.firebaseapp.com" readonly style="opacity:.6"/></div>
+          <div style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:4px">Config Firebase intégrée en dur dans le code.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+    <!-- ANALYSE IA -->
+    <div id="page-ai-analysis" class="page content">
+      <div class="sh">
+        <div><div class="st">Analyse IA des vidéos</div><div class="ss">Analyse stratégique propulsée par Claude · données de démonstration</div></div>
+        <button class="btn btn-p btn-sm" onclick="runAIAnalysis()" id="btn-ai-run">
+          <svg width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-2"/></svg>
+          Lancer l'analyse IA
+        </button>
+      </div>
+      <div class="g4" style="margin-bottom:13px">
+        <div class="card" style="border-left:3px solid var(--purple)">
+          <div class="card-title">Score moyen (données réelles)</div>
+          <div class="sv" id="ai-global-score" style="background:linear-gradient(90deg,var(--accent),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent">—</div>
+          <div class="sl">/ 100 — basé sur tes stats</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Vidéos analysées</div>
+          <div class="sv" id="ai-count">—</div>
+          <div class="sl">données YouTube réelles</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Engagement moyen réel</div>
+          <div class="sv up" id="ai-eng-score">—</div>
+          <div class="sl">(likes+commentaires)/vues</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Meilleur jour (tes données)</div>
+          <div class="sv" id="ai-best-day" style="color:var(--yellow)">—</div>
+          <div class="sl" id="ai-best-day-sub">chargement…</div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:13px;border-left:3px solid var(--purple)">
+        <div class="card-title">🧠 Résumé stratégique — données réelles API</div>
+        <div id="ai-summary" style="font-size:12px;line-height:1.7;color:var(--text2)">Lance l'analyse pour afficher le résumé basé sur tes vraies statistiques YouTube.</div>
+      </div>
+      <div class="g2" style="margin-bottom:13px">
+        <div class="card">
+          <div class="card-title">📅 Vues moyennes par jour de publication</div>
+          <div class="chart-wrap" style="height:180px"><canvas id="ch-day-perf"></canvas></div>
+          <div style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:6px">Basé sur tes vraies publications · la barre rouge = meilleur jour</div>
+        </div>
+        <div class="card">
+          <div class="card-title">🕐 Vues moyennes par créneau horaire</div>
+          <div class="chart-wrap" style="height:180px"><canvas id="ch-hour-perf"></canvas></div>
+          <div style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:6px">Basé sur tes vraies publications · la barre bleue = meilleur créneau</div>
+        </div>
+      </div>
+      <div id="ai-video-cards"></div>
+    </div>
+
+    <!-- COMPARAISON CHAÎNE -->
+    <div id="page-compare" class="page content">
+      <div class="sh">
+        <div><div class="st">Comparaison de chaîne</div><div class="ss">Analyse concurrentielle · données fictives de démonstration</div></div>
+      </div>
+      <div class="card" style="margin-bottom:13px">
+        <div class="card-title">URL ou ID d'une chaîne concurrente</div>
+        <div style="display:flex;gap:8px;align-items:flex-end">
+          <div style="flex:1"><input type="text" id="cmp-url" placeholder="https://www.youtube.com/@NomDeLaChaine ou UCxxxxxxxx" value="@NovaLifeFR"/></div>
+          <button class="btn btn-p" onclick="runComparison()">Comparer</button>
+        </div>
+        <div style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:6px">Les données sont récupérées en temps réel via YouTube Data API v3</div>
+      </div>
+      <div id="cmp-loading" style="display:none;text-align:center;padding:40px 20px">
+        <span class="spin" style="width:24px;height:24px;border-width:3px;margin:0 auto;display:block"></span>
+        <div style="margin-top:12px;font-size:12px;color:var(--muted);font-family:'DM Mono',monospace">Récupération des données YouTube API…</div>
+      </div>
+      <div id="cmp-content" style="display:none">
+        <div class="g4" style="margin-bottom:13px">
+          <div class="card" style="border-left:3px solid var(--accent)">
+            <div class="card-title" style="color:var(--accent)">📺 Ta chaîne</div>
+            <div class="sv" id="cmp-my-subs">—</div><div class="sl">abonnés</div>
+            <div style="margin-top:8px;font-size:10px;font-family:'DM Mono',monospace;color:var(--muted)" id="cmp-my-views">—</div>
+          </div>
+          <div class="card" style="border-left:3px solid var(--blue)">
+            <div class="card-title" style="color:var(--blue)">🎯 <span id="cmp-their-name">Concurrent</span></div>
+            <div class="sv" id="cmp-their-subs">—</div><div class="sl">abonnés</div>
+            <div style="margin-top:8px;font-size:10px;font-family:'DM Mono',monospace;color:var(--muted)" id="cmp-their-views">—</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Écart abonnés</div>
+            <div class="sv dn" id="cmp-gap-subs">—</div><div class="sl">différence réelle</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Score compétitivité</div>
+            <div class="sv" id="cmp-score" style="color:var(--yellow)">—</div><div class="sl">ta part de marché</div>
+          </div>
+        </div>
+        <div class="g2" style="margin-bottom:13px">
+          <div class="card">
+            <div class="card-title">Comparaison multi-critères</div>
+            <div class="chart-wrap" style="height:260px"><canvas id="cmp-radar"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Vues par vidéo — comparaison</div>
+            <div class="chart-wrap" style="height:260px"><canvas id="cmp-bar"></canvas></div>
+          </div>
+        </div>
+        <div class="g2" style="margin-bottom:13px">
+          <div class="card">
+            <div class="card-title">📊 Métriques détaillées</div>
+            <table class="dt"><thead><tr><th>Métrique</th><th>Ta chaîne</th><th>Concurrent</th><th>Écart</th></tr></thead><tbody id="cmp-table-body"></tbody></table>
+          </div>
+          <div class="card">
+            <div class="card-title">🧠 Analyse stratégique IA</div>
+            <div id="cmp-strategy" style="font-size:11px;line-height:1.7;color:var(--text2)"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">📅 Fréquence de publication (12 dernières semaines)</div>
+          <div class="chart-wrap" style="height:160px"><canvas id="cmp-freq"></canvas></div>
+        </div>
+      </div>
+      <div id="cmp-placeholder" style="text-align:center;padding:60px 20px">
+        <div style="font-size:40px;margin-bottom:12px">🔍</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text2);margin-bottom:6px">Entre l'URL d'une chaîne</div>
+        <div style="font-size:11px;font-family:'DM Mono',monospace;color:var(--muted)">La comparaison s'affichera ici avec graphiques et analyse stratégique</div>
+      </div>
+    </div>
+
+    <!-- TENDANCES -->
+    <div id="page-trends" class="page content">
+      <div class="sh">
+        <div><div class="st">Tendances de ma niche</div><div class="ss" id="trends-sub">Recherche YouTube API en temps réel · RP francophone · Roblox FR</div></div>
+        <div style="display:flex;gap:7px;align-items:center">
+          <select id="trend-query-select" style="width:auto" onchange="onTrendQueryChange()">
+            <option value="roleplay francophone">Roleplay francophone</option>
+            <option value="roleplay français">Roleplay français</option>
+            <option value="nova life rp">Nova Life RP</option>
+            <option value="roblox français">Roblox FR</option>
+            <option value="roblox roleplay fr">Roblox Roleplay FR</option>
+            <option value="fivem roleplay fr">FiveM Roleplay FR</option>
+          </select>
+          <select id="trend-type-filter" style="width:auto" onchange="filterTrendsByType()">
+            <option value="all">Tous formats</option>
+            <option value="video">Vidéos longues</option>
+            <option value="short">Shorts</option>
+          </select>
+          <button class="btn btn-p btn-sm" id="btn-trend-refresh" onclick="loadTrends()">
+            <svg width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+            Actualiser
+          </button>
+        </div>
+      </div>
+
+      <!-- État chargement -->
+      <div id="trends-loading" style="display:none;text-align:center;padding:50px 20px">
+        <span class="spin" style="width:22px;height:22px;border-width:3px;display:block;margin:0 auto"></span>
+        <div style="margin-top:12px;font-size:12px;color:var(--muted);font-family:'DM Mono',monospace" id="trends-loading-txt">Recherche en cours sur YouTube…</div>
+      </div>
+
+      <!-- État vide -->
+      <div id="trends-empty" style="display:none">
+        <div class="empty">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <h3>Aucune vidéo trouvée</h3>
+          <p id="trends-empty-msg">Clique sur "Actualiser" pour charger les tendances de ta niche.</p>
+        </div>
+      </div>
+
+      <!-- Contenu tendances -->
+      <div id="trends-content" style="display:none">
+        <!-- KPIs globaux -->
+        <div class="g4" style="margin-bottom:13px" id="trends-kpis"></div>
+
+        <!-- Graphiques -->
+        <div class="g2" style="margin-bottom:13px">
+          <div class="card">
+            <div class="card-title">📊 Vues des vidéos trending (triées)</div>
+            <div class="chart-wrap" style="height:200px"><canvas id="tr-bar"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-title">🔢 Répartition Vidéos / Shorts / Lives</div>
+            <div class="chart-wrap" style="height:200px"><canvas id="tr-pie"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Vidéos réelles -->
+        <div class="card" style="margin-bottom:13px">
+          <div class="card-title" id="tr-results-title">Vidéos tendance — résultats réels YouTube API</div>
+          <div id="trend-cards"></div>
+        </div>
+
+        <!-- Analyse IA basée sur ces vraies vidéos -->
+        <div class="card">
+          <div class="card-title">🧠 Ce qui fonctionne dans ta niche — analyse des vraies vidéos</div>
+          <div id="trend-analysis"></div>
+        </div>
+      </div>
+
+      <!-- État initial -->
+      <div id="trends-init">
+        <div class="empty" style="padding:60px 20px">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <h3>Charge les vraies tendances</h3>
+          <p>Clique sur "Actualiser" pour récupérer les vidéos qui performent actuellement dans ta niche via YouTube API.</p>
+          <button class="btn btn-p" style="margin-top:14px" onclick="loadTrends()">🔍 Charger les tendances YouTube</button>
+        </div>
+      </div>
+    </div>
+
+
+<div class="modal-bg hidden" id="idea-modal">
+  <div class="modal">
+    <div class="modal-title">💡 <span id="idea-modal-lbl">Nouvelle idée</span><span class="mc" onclick="closeM('idea-modal')">×</span></div>
+    <div class="fg"><label class="fl">Titre</label><input type="text" id="im-title" placeholder="Titre accrocheur…"/></div>
+    <div class="g2">
+      <div class="fg"><label class="fl">Score potentiel (0–100)</label><input type="number" id="im-score" min="0" max="100" value="70"/></div>
+      <div class="fg"><label class="fl">Catégorie</label><select id="im-cat"><option>review</option><option>tuto</option><option>comparatif</option><option>vlog</option><option>conseil</option><option>setup</option><option>IA</option><option>autre</option></select></div>
+    </div>
+    <div class="fg"><label class="fl">Tags (séparés par virgule)</label><input type="text" id="im-tags" placeholder="tendance, SEO, hardware…"/></div>
+    <div class="fg"><label class="fl">Notes</label><textarea id="im-notes" rows="2" placeholder="Idées de structure, concurrents…"></textarea></div>
+    <div style="display:flex;gap:7px;margin-top:14px">
+      <button class="btn btn-p" style="flex:1" onclick="saveIdea()">Sauvegarder dans Firestore</button>
+      <button class="btn btn-g" onclick="closeM('idea-modal')">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL KANBAN -->
+<div class="modal-bg hidden" id="k-modal">
+  <div class="modal">
+    <div class="modal-title">📋 Nouvelle carte Kanban<span class="mc" onclick="closeM('k-modal')">×</span></div>
+    <div class="fg"><label class="fl">Titre</label><input type="text" id="km-title" placeholder="Titre de la vidéo…"/></div>
+    <div class="g2">
+      <div class="fg"><label class="fl">Colonne</label><select id="km-col"><option value="idee">💡 Idée</option><option value="script">✍️ Script</option><option value="tournage">🎬 Tournage</option><option value="montage">✂️ Montage</option><option value="publie">✅ Publié</option></select></div>
+      <div class="fg"><label class="fl">Priorité</label><select id="km-prio"><option value="normal">Normal</option><option value="high">🔴 Urgent</option><option value="low">🟡 Backlog</option></select></div>
+    </div>
+    <div class="fg"><label class="fl">Échéance</label><input type="text" id="km-due" placeholder="Lundi 17 mars…"/></div>
+    <div class="fg"><label class="fl">Notes</label><textarea id="km-notes" rows="2"></textarea></div>
+    <div style="display:flex;gap:7px;margin-top:14px">
+      <button class="btn btn-p" style="flex:1" onclick="saveKCard()">Ajouter</button>
+      <button class="btn btn-g" onclick="closeM('k-modal')">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"><div class="tdot" id="tdot"></div><span id="tmsg"></span></div>
+
+<script>
+// ══ CONFIG ══
+const YT_KEY = 'AIzaSyD7GVi1xZNoh3ExQtVps19zPxtXMmhg_7U';
+let CHANNEL_ID = localStorage.getItem('ytcp_channel_id') || '';
+let MAX_RESULTS = parseInt(localStorage.getItem('ytcp_max')) || 25;
+
+// ══ STATE ══
+const S = {
+  channel: null, videos: [],
+  ideas: [], kanban: {idee:[],script:[],tournage:[],montage:[],publie:[]},
+  live: {title:'',date:'',desc:'',dur:'',notes:'',checklist:[]},
+};
+const KCOLS = [
+  {id:'idee',lbl:'💡 Idée'},{id:'script',lbl:'✍️ Script'},
+  {id:'tournage',lbl:'🎬 Tournage'},{id:'montage',lbl:'✂️ Montage'},
+  {id:'publie',lbl:'✅ Publié'},
+];
+const PAGE_TITLES = {dashboard:'Dashboard',videos:'Analyse vidéos',analytics:'Analytics',ideas:'Idées de vidéos',planning:'Planning',live:'Préparation live',settings:'Paramètres','ai-analysis':'Analyse IA',compare:'Comparaison chaîne',trends:'Tendances de ma niche'};
+
+// ══ BOOT ══
+window.addEventListener('firebase-ready', async () => {
+  await loadFirestore();
+  fillSettingsForms();
+  if (CHANNEL_ID) {
+    await fetchYT();
+  } else {
+    setSyncState('synced');
+    $id('boot-screen').classList.add('hidden');
+    $id('app').classList.add('visible');
+    toast(`Entre ton Channel ID dans Paramètres pour charger tes vidéos`, 'warn');
+  }
+});
+
+// Fallback si firebase-ready déjà déclenché
+setTimeout(() => {
+  if (!window._fbReady) return;
+  $id('boot-screen').classList.add('hidden');
+  $id('app').classList.add('visible');
+}, 3000);
+
+async function loadFirestore() {
+  if (!window._fbReady) return;
+  try {
+    const ideas = await window.fbCollection('ideas');
+    S.ideas = ideas; renderIdeas(); updIdeaPill();
+    const cards = await window.fbCollection('kanban');
+    S.kanban = {idee:[],script:[],tournage:[],montage:[],publie:[]};
+    cards.forEach(c => { if (S.kanban[c.col]) S.kanban[c.col].push(c); });
+    renderKanban();
+    const live = await window.fbGet('live/current');
+    if (live) { S.live = {...S.live, ...live}; fillLiveForm(); }
+    const cfg = await window.fbGet('config/prefs');
+    if (cfg?.channelId) { CHANNEL_ID = cfg.channelId; $v2('s-ch-id', CHANNEL_ID); }
+    if (cfg?.maxResults) { MAX_RESULTS = cfg.maxResults; $v2('s-max', MAX_RESULTS); }
+  } catch(e) { console.warn('Firestore:', e); }
+}
+
+// ══ YOUTUBE ══
+async function fetchYT() {
+  if (!CHANNEL_ID) { toast(`Channel ID manquant — va dans Paramètres`, 'warn'); return; }
+  setSyncState('syncing');
+  try {
+    const ch = await ytF(`channels?part=snippet,statistics&id=${CHANNEL_ID}`);
+    if (ch.items?.length) { S.channel = ch.items[0]; updateChInfo(); updateDashStats(); }
+    const sr = await ytF(`search?part=snippet&channelId=${CHANNEL_ID}&maxResults=50&order=date&type=video`);
+    if (sr.items) {
+      const ids = sr.items.map(i => i.id.videoId).filter(Boolean).join(',');
+      if (ids) {
+        const vr = await ytF(`videos?part=snippet,statistics,contentDetails&id=${ids}`);
+        if (vr.items) {
+          S.videos = vr.items;
+          renderVidsTable(); renderDashRecent(); renderDashAlerts();
+          if ($id('page-analytics').classList.contains('active')) renderAnalytics();
+        }
+      }
+    }
+    setSyncState('synced'); setLastSync();
+    $id('boot-screen').classList.add('hidden');
+    $id('app').classList.add('visible');
+  } catch(e) {
+    console.error('YT API:', e); setSyncState('err');
+    $id('boot-screen').classList.add('hidden');
+    $id('app').classList.add('visible');
+    toast('Erreur API YouTube : ' + e.message, 'error');
+  }
+}
+async function ytF(ep) {
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/${ep}&key=${YT_KEY}`);
+  if (!r.ok) { const t = await r.text(); throw new Error(t); }
+  return r.json();
+}
+async function refreshYT() {
+  const b = $id('btn-refresh'); b.disabled = true;
+  await fetchYT();
+  b.disabled = false;
+  toast(`Données YouTube actualisées ✓`, 'success');
+}
+
+// ══ CHANNEL SIDEBAR ══
+function updateChInfo() {
+  if (!S.channel) return;
+  const s = S.channel.snippet, st = S.channel.statistics;
+  $id('ch-name').textContent = s.title;
+  $id('ch-subs').textContent = fmtN(st.subscriberCount) + ' abonnés';
+  const av = $id('ch-av');
+  if (s.thumbnails?.default?.url) av.innerHTML = `<img src="${s.thumbnails.default.url}" alt=""/>`;
+  else av.textContent = s.title.charAt(0).toUpperCase();
+  $id('pill-vids').textContent = st.videoCount || '—';
+}
+
+// ══ NAV ══
+function nav(page, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  $id('page-' + page).classList.add('active');
+  el.classList.add('active');
+  $id('topbar-title').textContent = PAGE_TITLES[page];
+  const b = $id('topbar-badge'); b.style.display = 'none';
+  if (page === 'analytics') { b.style.display = ''; b.textContent = 'Données réelles'; renderAnalytics(); }
+  if (page === 'videos') renderVidsTable();
+  if (page === 'live') renderChecklist();
+  if (page === 'settings') fillSettingsForms();
+  if (page === 'ai-analysis') { renderAIAnalysis(); }
+  if (page === 'trends') { /* Tendances chargées manuellement via le bouton */ }
+}
+
+// ══ DASHBOARD ══
+function updateDashStats() {
+  if (!S.channel) return;
+  const st = S.channel.statistics;
+  setT('s-subs', fmtN(st.subscriberCount));
+  setT('s-views', fmtN(st.viewCount));
+  setT('s-vids', fmtN(st.videoCount));
+  ['s-subs','s-views','s-vids','s-last'].forEach(id => $id(id).classList.remove('skel'));
+  if (S.videos.length) {
+    const l = S.videos[0];
+    const el = $id('s-last'); el.style.fontSize = '11px'; el.style.lineHeight = '1.3';
+    el.textContent = l.snippet.title.substring(0, 28) + '…';
+    setT('s-last-d', fmtD(l.snippet.publishedAt));
+  }
+}
+function renderDashRecent() {
+  const el = $id('dash-recent');
+  if (!S.videos.length) { el.textContent = 'Aucune vidéo.'; return; }
+  el.innerHTML = S.videos.slice(0, 5).map(v => `
+    <div style="display:flex;align-items:center;gap:11px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <div class="vthumb">${v.snippet.thumbnails?.medium?.url ? `<img src="${v.snippet.thumbnails.medium.url}" alt=""/>` : '▶'}</div>
+      <div style="flex:1">
+        <div style="font-size:11px;font-weight:700;margin-bottom:2px">${v.snippet.title.substring(0,55)}${v.snippet.title.length>55?'…':''}</div>
+        <div style="font-size:9px;font-family:DM Mono,monospace;color:var(--muted)">${fmtD(v.snippet.publishedAt)}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:13px;font-weight:700">${fmtN(v.statistics.viewCount)}</div>
+        <div style="font-size:9px;font-family:DM Mono,monospace;color:var(--muted)">vues</div>
+      </div>
+    </div>`).join('');
+}
+function renderDashAlerts() {
+  if (!S.videos.length) return;
+  const sorted = [...S.videos].sort((a,b) => parseInt(b.statistics.viewCount)-parseInt(a.statistics.viewCount));
+  const top = sorted[0], bot = sorted[sorted.length-1];
+  const alerts = [
+    {t:'green', i:'🚀', title:`Top : ${fmtN(top.statistics.viewCount)} vues`, sub: top.snippet.title.substring(0,65)},
+    {t:'red', i:'📉', title:'Vidéo la moins vue', sub:`${bot.snippet.title.substring(0,55)}… — ${fmtN(bot.statistics.viewCount)} vues`},
+  ];
+  if (S.channel) alerts.push({t:'blue', i:'👥', title:`${fmtN(S.channel.statistics.subscriberCount)} abonnés`, sub:`${fmtN(S.channel.statistics.videoCount)} vidéos au total · ${S.channel.snippet.title}`});
+  $id('dash-alerts').innerHTML = alerts.map(a =>
+    `<div class="al-item al-${a.t}"><div style="font-size:14px;margin-top:1px">${a.i}</div><div><div class="al-title">${a.title}</div><div class="al-sub">${a.sub}</div></div></div>`
+  ).join('');
+}
+
+// ══ VIDÉOS TABLE ══
+function renderVidsTable() {
+  const sort = $id('vids-sort')?.value || 'views';
+  let vids = [...S.videos];
+  if (sort === 'views') vids.sort((a,b) => parseInt(b.statistics.viewCount)-parseInt(a.statistics.viewCount));
+  else if (sort === 'date') vids.sort((a,b) => new Date(b.snippet.publishedAt)-new Date(a.snippet.publishedAt));
+  else vids.sort((a,b) => parseInt(b.statistics.likeCount)-parseInt(a.statistics.likeCount));
+  $id('vids-sub').textContent = `${vids.length} vidéos · données YouTube réelles`;
+  const tb = $id('vids-tbody');
+  if (!vids.length) { tb.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:36px;color:var(--muted);font-family:DM Mono,monospace">Aucune vidéo — renseigne ton Channel ID dans Paramètres</td></tr>`; return; }
+  const mx = Math.max(...vids.map(v => parseInt(v.statistics.viewCount)||0));
+  tb.innerHTML = vids.map(v => {
+    const views = parseInt(v.statistics.viewCount)||0;
+    const likes = parseInt(v.statistics.likeCount)||0;
+    const cmts = parseInt(v.statistics.commentCount)||0;
+    const r = mx > 0 ? views/mx : 0;
+    const [bc, bl] = r > .7 ? ['bg','🔥 Top'] : r > .3 ? ['by','~ Moyen'] : ['br','↓ Faible'];
+    const th = v.snippet.thumbnails?.medium?.url || v.snippet.thumbnails?.default?.url || '';
+    return `<tr>
+      <td style="display:flex;align-items:center;gap:9px;max-width:280px">
+        <div class="vthumb">${th ? `<img src="${th}" alt=""/>` : '▶'}</div>
+        <span style="font-weight:700;font-size:10px;line-height:1.4">${v.snippet.title.substring(0,55)}${v.snippet.title.length>55?'…':''}</span>
+      </td>
+      <td class="mono" style="font-weight:700">${fmtN(views)}</td>
+      <td class="mono">${fmtN(likes)}</td>
+      <td class="mono">${fmtN(cmts)}</td>
+      <td class="mono">${parseDur(v.contentDetails?.duration)} ${isShort(v)?'<span class=\"badge bb\">Short</span>':''}</td>
+      <td class="mono" style="color:var(--muted)">${fmtD(v.snippet.publishedAt)}<div style="font-size:9px;margin-top:1px;color:var(--muted)">${fmtHeure(v.snippet.publishedAt)} · ${fmtJour(v.snippet.publishedAt)}</div></td>
+      <td><span class="badge ${bc}">${bl}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// ══ ANALYTICS ══
+const AC = {};
+function renderAnalytics() {
+  if (!S.videos.length) return;
+  const vids = [...S.videos].sort((a,b) => parseInt(b.statistics.viewCount)-parseInt(a.statistics.viewCount));
+  const top8 = vids.slice(0, 8);
+  const lbls = top8.map(v => v.snippet.title.substring(0,18)+'…');
+  const views = top8.map(v => parseInt(v.statistics.viewCount)||0);
+  const likes = top8.map(v => parseInt(v.statistics.likeCount)||0);
+  setT('an-views', fmtN(views.reduce((a,b)=>a+b,0)));
+  setT('an-top', vids[0]?.snippet.title.substring(0,42)+'…');
+  const eng = vids.reduce((s,v) => { const vi=parseInt(v.statistics.viewCount)||1; return s+(parseInt(v.statistics.likeCount)||0)/vi; }, 0)/vids.length;
+  setT('an-eng', (eng*100).toFixed(2)+'%');
+  const now = Date.now();
+  setT('an-month', vids.filter(v => now-new Date(v.snippet.publishedAt)<30*86400000).length.toString());
+  const co = () => ({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#16161b',borderColor:'#2a2a35',borderWidth:1,titleColor:'#eaeaf0',bodyColor:'#9898b0',padding:9,cornerRadius:6,titleFont:{family:'Syne',weight:'700'},bodyFont:{family:'DM Mono'}}},scales:{x:{grid:{color:'rgba(30,30,38,.7)'},ticks:{color:'#4a4a60',font:{family:'DM Mono',size:9},maxRotation:35}},y:{grid:{color:'rgba(30,30,38,.7)'},ticks:{color:'#4a4a60',font:{family:'DM Mono',size:9}}}}});
+  mkC('ch-views','bar',{labels:lbls,datasets:[{data:views,backgroundColor:'rgba(255,62,62,.55)',borderColor:'#ff3e3e',borderWidth:1,borderRadius:4}]},co());
+  mkC('ch-likes','bar',{labels:lbls,datasets:[{data:likes,backgroundColor:'rgba(59,130,246,.5)',borderColor:'#3b82f6',borderWidth:1,borderRadius:4}]},co());
+  const mm = {};
+  vids.forEach(v => { const d=new Date(v.snippet.publishedAt); const k=`${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}`; mm[k]=(mm[k]||0)+1; });
+  const mks = Object.keys(mm).sort().slice(-8);
+  mkC('ch-months','line',{labels:mks,datasets:[{data:mks.map(k=>mm[k]),borderColor:'#22c55e',backgroundColor:'rgba(34,197,94,.07)',tension:.4,fill:true,pointRadius:3,pointBackgroundColor:'#22c55e'}]},co());
+  const durs = top8.map(v => Math.round(parseDurSec(v.contentDetails?.duration)/60));
+  mkC('ch-dur','bar',{labels:lbls,datasets:[{data:durs,backgroundColor:'rgba(168,85,247,.5)',borderColor:'#a855f7',borderWidth:1,borderRadius:4}]},co());
+  const sd = [...vids].sort((a,b)=>new Date(a.snippet.publishedAt)-new Date(b.snippet.publishedAt)).slice(-10);
+  let cum=0; const cumD=sd.map(v=>{cum+=parseInt(v.statistics.viewCount)||0;return cum});
+  mkC('ch-cum','line',{labels:sd.map(v=>fmtD(v.snippet.publishedAt)),datasets:[{data:cumD,borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,.07)',tension:.4,fill:true,pointRadius:2}]},co());
+}
+function mkC(id,type,data,opts){if(AC[id])AC[id].destroy();const ctx=$id(id);if(!ctx)return;AC[id]=new Chart(ctx,{type,data,options:opts})}
+
+// ══ IDEAS ══
+let editIdeaId = null;
+function openIdeaModal(id=null) {
+  editIdeaId = id;
+  if (id) {
+    const idea = S.ideas.find(i=>i.id===id); if (!idea) return;
+    $v2('im-title',idea.title); $v2('im-score',idea.score); $v2('im-tags',idea.tags); $v2('im-notes',idea.notes||'');
+    setT('idea-modal-lbl', `Modifier l'idée`);
+  } else {
+    $v2('im-title',''); $v2('im-score',70); $v2('im-tags',''); $v2('im-notes','');
+    setT('idea-modal-lbl', 'Nouvelle idée');
+  }
+  $id('idea-modal').classList.remove('hidden');
+}
+async function saveIdea() {
+  const idea = {title:$v('im-title').trim(),score:parseInt($v('im-score'))||70,category:$v('im-cat'),tags:$v('im-tags').trim(),notes:$v('im-notes').trim(),createdAt:new Date().toISOString()};
+  if (!idea.title) { toast('Titre obligatoire','error'); return; }
+  setSyncState('syncing');
+  if (editIdeaId) {
+    idea.id = editIdeaId; S.ideas = S.ideas.map(i => i.id===editIdeaId ? idea : i);
+    if (window._fbReady) await window.fbSet(`ideas/${editIdeaId}`, idea);
+  } else {
+    if (window._fbReady) { const nid = await window.fbAdd('ideas', idea); idea.id = nid; }
+    else idea.id = 'local_' + Date.now();
+    S.ideas.unshift(idea);
+  }
+  closeM('idea-modal'); renderIdeas(); updIdeaPill(); setSyncState('synced');
+  toast('Idée sauvegardée dans Firestore ✓', 'success');
+}
+async function deleteIdea(id) {
+  S.ideas = S.ideas.filter(i=>i.id!==id);
+  if (window._fbReady) await window.fbDelete(`ideas/${id}`);
+  renderIdeas(); updIdeaPill(); toast('Idée supprimée', 'warn');
+}
+function renderIdeas() {
+  const el = $id('ideas-list');
+  $id('ideas-sub').textContent = `${S.ideas.length} idée${S.ideas.length>1?'s':''} · Firestore`;
+  if (!S.ideas.length) { el.innerHTML = `<div class="empty"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><h3>Aucune idée</h3><p>Clique sur "+ Nouvelle idée".</p></div>`; return; }
+  const sorted = [...S.ideas].sort((a,b) => (b.score||0)-(a.score||0));
+  el.innerHTML = sorted.map(idea => {
+    const sc = idea.score||0; const cls = sc>=80?'sca':sc>=60?'scb':'scc';
+    const tags = (idea.tags||'').split(',').filter(Boolean).map(t=>`<span class="itag">${t.trim()}</span>`).join('');
+    return `<div class="idea-card">
+      <div class="idea-score ${cls}">${sc}</div>
+      <div class="idea-info"><div class="idea-title">${idea.title}</div><div class="idea-tags"><span class="itag">${idea.category||'autre'}</span>${tags}</div></div>
+      <div style="display:flex;gap:5px">
+        <button class="btn btn-g btn-sm" onclick="openIdeaModal('${idea.id}')">✏️</button>
+        <button class="btn btn-p btn-sm" onclick="ideaToPlanning('${idea.id}')">+ Planning</button>
+        <button class="btn btn-d btn-sm" onclick="deleteIdea('${idea.id}')">🗑</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function updIdeaPill() { $id('pill-ideas').textContent = S.ideas.length; }
+async function ideaToPlanning(ideaId) {
+  const idea = S.ideas.find(i=>i.id===ideaId); if (!idea) return;
+  await saveKCardData({title:idea.title,col:'idee',prio:'normal',due:'',notes:'',createdAt:new Date().toISOString()});
+  toast('Ajouté au planning ✓', 'success');
+}
+
+
+// ══ AI ANALYSIS ══
+// Toutes les données proviennent des APIs YouTube — aucune simulation
+
+const AC_AI = {};
+
+// Détecte si une vidéo est un Short (durée ≤ 60s)
+function isShort(v) {
+  return parseDurSec(v.contentDetails?.duration) <= 60;
+}
+
+// Calcule le taux d'engagement réel (likes+comments)/views
+function engagementRate(v) {
+  const views = parseInt(v.statistics.viewCount)||1;
+  const likes = parseInt(v.statistics.likeCount)||0;
+  const cmts = parseInt(v.statistics.commentCount)||0;
+  return ((likes+cmts)/views*100);
+}
+
+// Score de performance relatif basé sur les vraies données de la chaîne
+function perfScore(v, allVids) {
+  const views = parseInt(v.statistics.viewCount)||0;
+  const allViews = allVids.map(x=>parseInt(x.statistics.viewCount)||0);
+  const maxV = Math.max(...allViews);
+  const avgV = allViews.reduce((a,b)=>a+b,0)/allViews.length;
+  const eng = engagementRate(v);
+  const avgEng = allVids.reduce((s,x)=>s+engagementRate(x),0)/allVids.length;
+  // Score composite : 70% vues relatives + 30% engagement relatif
+  const vScore = maxV>0 ? (views/maxV)*70 : 0;
+  const eScore = avgEng>0 ? Math.min(30,(eng/avgEng)*30) : 0;
+  return Math.round(vScore+eScore);
+}
+
+// Génère l'analyse IA basée uniquement sur les vraies métriques de la vidéo
+function buildAIAnalysis(v, allVids) {
+  const views = parseInt(v.statistics.viewCount)||0;
+  const likes = parseInt(v.statistics.likeCount)||0;
+  const cmts = parseInt(v.statistics.commentCount)||0;
+  const durSec = parseDurSec(v.contentDetails?.duration);
+  const eng = engagementRate(v);
+  const avgEng = allVids.reduce((s,x)=>s+engagementRate(x),0)/allVids.length;
+  const avgViews = allVids.reduce((s,x)=>s+parseInt(x.statistics.viewCount||0),0)/allVids.length;
+  const pub = new Date(v.snippet.publishedAt);
+  const dayNames = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+  const day = dayNames[pub.getDay()];
+  const hour = pub.getHours();
+  const short = isShort(v);
+  const score = perfScore(v, allVids);
+  const title = v.snippet.title;
+
+  const strengths = [], weaknesses = [], tips = [];
+
+  // Analyse des vues vs moyenne
+  if (views > avgViews*1.5) {
+    strengths.push(`${fmtN(views)} vues — surperforme de ${Math.round((views/avgViews-1)*100)}% vs la moyenne de ta chaîne (${fmtN(Math.round(avgViews))} vues)`);
+  } else if (views < avgViews*0.5) {
+    weaknesses.push(`${fmtN(views)} vues — sous-performe de ${Math.round((1-views/avgViews)*100)}% vs la moyenne de ta chaîne (${fmtN(Math.round(avgViews))} vues)`);
+  } else {
+    strengths.push(`${fmtN(views)} vues — dans la moyenne de ta chaîne (${fmtN(Math.round(avgViews))} vues)`);
+  }
+
+  // Engagement réel
+  if (eng > avgEng*1.2) {
+    strengths.push(`Taux d'engagement ${eng.toFixed(2)}% — supérieur de ${Math.round((eng/avgEng-1)*100)}% à ta moyenne chaîne (${avgEng.toFixed(2)}%)`);
+  } else if (eng < avgEng*0.7) {
+    weaknesses.push(`Taux d'engagement ${eng.toFixed(2)}% — inférieur de ${Math.round((1-eng/avgEng)*100)}% à ta moyenne chaîne (${avgEng.toFixed(2)}%)`);
+    tips.push('Ajoute un appel à l\'action en fin de vidéo pour augmenter likes & commentaires');
+  } else {
+    strengths.push(`Engagement ${eng.toFixed(2)}% — dans la norme de ta chaîne`);
+  }
+
+  // Analyse de la durée
+  if (short) {
+    strengths.push(`Short YouTube (${parseDur(v.contentDetails?.duration)}) — format optimisé pour la découverte`);
+    tips.push('Les Shorts peuvent générer des abonnés ; assure-toi d\'avoir un CTA vers tes longues vidéos');
+  } else if (durSec > 3600) {
+    const h = Math.floor(durSec/3600), m = Math.floor((durSec%3600)/60);
+    weaknesses.push(`Durée longue (${h}h${String(m).padStart(2,'0')}) — risque de décrochage élevé après 45 min`);
+    tips.push('Ajoute des chapitres YouTube pour permettre la navigation et améliorer la rétention');
+  } else if (durSec > 1200 && durSec <= 3600) {
+    strengths.push(`Durée ${parseDur(v.contentDetails?.duration)} — format long adapté au contenu roleplay/gaming`);
+  } else if (durSec < 180 && !short) {
+    weaknesses.push(`Durée très courte (${parseDur(v.contentDetails?.duration)}) — peut sembler peu substantiel`);
+  }
+
+  // Analyse du jour/heure de publication (données réelles)
+  const goodDays = [1,2,3,4]; // lundi-jeudi
+  const goodHours = hour >= 16 && hour <= 20;
+  if (goodDays.includes(pub.getDay()) && goodHours) {
+    strengths.push(`Publié ${day} à ${hour}h — créneau favorable (en semaine, 16h–20h)`);
+  } else if (pub.getDay() === 0 || pub.getDay() === 6) {
+    weaknesses.push(`Publié ${day} à ${hour}h — les week-ends ont généralement moins d'impressions initiales`);
+    tips.push(`Essaie de publier en semaine (mardi ou jeudi) entre 16h et 19h pour plus d'impressions`);
+  } else if (!goodHours) {
+    weaknesses.push(`Heure de publication : ${hour}h — en dehors du pic d'audience (16h–20h)`);
+    tips.push(`Publie entre 16h et 19h pour maximiser les impressions dans les 24 premières heures`);
+  }
+
+  // Analyse du titre
+  const titleLen = title.length;
+  if (titleLen < 30) {
+    weaknesses.push(`Titre court (${titleLen} caractères) — un titre plus descriptif améliore le SEO`);
+    tips.push('Vise 50–70 caractères dans le titre pour un meilleur référencement YouTube');
+  } else if (titleLen > 80) {
+    weaknesses.push(`Titre trop long (${titleLen} caractères) — sera tronqué dans les résultats de recherche`);
+  } else {
+    strengths.push(`Longueur de titre optimale (${titleLen} caractères)`);
+  }
+
+  // Ratio likes/commentaires
+  if (likes > 0 && cmts > 0) {
+    const lc = likes/cmts;
+    if (lc < 5) {
+      strengths.push(`Ratio likes/commentaires (${lc.toFixed(1)}) — forte participation en commentaires, bonne communauté`);
+    } else if (lc > 30) {
+      tips.push('Pose une question dans la description ou en fin de vidéo pour encourager les commentaires');
+    }
+  }
+
+  // Si pas assez de points forts
+  if (strengths.length === 0) strengths.push('Données récupérées — analyse basée sur tes vraies statistiques YouTube');
+  if (tips.length === 0) tips.push('Continue à publier régulièrement pour analyser l\'évolution de tes performances');
+
+  return { score, strengths, weaknesses, tips, eng, views, likes, cmts, durSec, day, hour, short };
+}
+
+function renderAIAnalysis() {
+  const el = $id('ai-video-cards');
+  if (!S.videos.length) {
+    el.innerHTML = `<div class="empty"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><h3>Aucune vidéo chargée</h3><p>Sync tes données YouTube dans Paramètres pour lancer l'analyse IA.</p></div>`;
+    return;
+  }
+
+  // Toutes les métriques sont calculées à partir des vraies données API
+  const vids = [...S.videos].sort((a,b) => new Date(b.snippet.publishedAt)-new Date(a.snippet.publishedAt)).slice(0,8);
+  const allAvgEng = S.videos.reduce((s,v)=>s+engagementRate(v),0)/S.videos.length;
+  const allAvgViews = S.videos.reduce((s,v)=>s+parseInt(v.statistics.viewCount||0),0)/S.videos.length;
+
+  // Mettre à jour les KPIs globaux
+  $id('ai-count').textContent = vids.length;
+  $id('ai-global-score').textContent = Math.round(vids.reduce((s,v)=>s+perfScore(v,S.videos),0)/vids.length);
+  $id('ai-eng-score').textContent = allAvgEng.toFixed(2)+'%';
+
+  // Analyse heure/jour de publication
+  const dayCount = {0:0,1:0,2:0,3:0,4:0,5:0,6:0};
+  const dayViews = {0:0,1:0,2:0,3:0,4:0,5:0,6:0};
+  const hourBuckets = {};
+  S.videos.forEach(v => {
+    const pub = new Date(v.snippet.publishedAt);
+    const d = pub.getDay(); const h = pub.getHours();
+    const views = parseInt(v.statistics.viewCount)||0;
+    dayCount[d]++; dayViews[d]+=views;
+    const hk = Math.floor(h/3)*3;
+    if(!hourBuckets[hk]) hourBuckets[hk]={count:0,views:0};
+    hourBuckets[hk].count++; hourBuckets[hk].views+=views;
+  });
+
+  // Trouver meilleur jour
+  let bestDay = 0, bestDayAvg = 0;
+  for(let d=0;d<7;d++) { if(dayCount[d]>0){const avg=dayViews[d]/dayCount[d]; if(avg>bestDayAvg){bestDayAvg=avg;bestDay=d;}} }
+  const dayNames = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+  const bestHour = Object.entries(hourBuckets).sort((a,b)=>(b[1].views/b[1].count)-(a[1].views/a[1].count))[0];
+  const fullDayNames = ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+  setT('ai-best-day', fullDayNames[bestDay]);
+  setT('ai-best-day-sub', fmtN(Math.round(bestDayAvg))+' vues moy. ce jour');
+
+  // Résumé stratégique basé sur vraies données
+  const topVid = [...S.videos].sort((a,b)=>parseInt(b.statistics.viewCount)-parseInt(a.statistics.viewCount))[0];
+  const shortCount = S.videos.filter(v=>isShort(v)).length;
+  const longCount = S.videos.length - shortCount;
+  const summaryEl = $id('ai-summary');
+  summaryEl.innerHTML = `Analyse basée sur <strong style="color:var(--text)">${S.videos.length} vidéos réelles</strong> de ta chaîne.
+    Taux d'engagement moyen : <strong style="color:var(--green)">${allAvgEng.toFixed(2)}%</strong>.
+    Vues moyennes par vidéo : <strong style="color:var(--text)">${fmtN(Math.round(allAvgViews))}</strong>.
+    ${shortCount>0?`<br>Tu as <strong style="color:var(--blue)">${shortCount} Short${shortCount>1?'s':''}</strong> et <strong style="color:var(--text)">${longCount} vidéo${longCount>1?'s':''} longues</strong>.`:''}
+    <br>Meilleur jour selon tes données : <strong style="color:var(--yellow)">${['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'][bestDay]}</strong> (${fmtN(Math.round(bestDayAvg))} vues moy.).
+    ${bestHour?`Meilleur créneau horaire : <strong style="color:var(--yellow)">${bestHour[0]}h–${parseInt(bestHour[0])+3}h</strong>.`:''}
+    <br>Ta meilleure vidéo : <em>"${topVid?.snippet.title.substring(0,60)}…"</em> avec <strong style="color:var(--accent)">${fmtN(topVid?.statistics.viewCount)} vues</strong>.`;
+
+  // Graphiques heure/jour
+  renderPublishTimeCharts(dayCount, dayViews, hourBuckets);
+
+  el.innerHTML = vids.map(v => {
+    const th = v.snippet.thumbnails?.medium?.url || v.snippet.thumbnails?.default?.url || '';
+    const analysis = buildAIAnalysis(v, S.videos);
+    const {score, strengths, weaknesses, tips, eng, views, likes, cmts, day, hour, short} = analysis;
+    const sc_color = score>=70?'var(--green)':score>=45?'var(--yellow)':'var(--accent)';
+    const vbadge = score>=70?'pb-ok':score>=45?'pb-gold':'pb-fire';
+    const vlbl = score>=70?'✅ Performant':score>=45?'~ Correct':'↓ Sous-perf.';
+    return `<div class="ai-video-card">
+      <div class="ai-video-header">
+        <div class="ai-video-thumb">${th?`<img src="${th}" alt=""/>`:short?'📱':'▶'}</div>
+        <div class="ai-video-meta">
+          <div class="ai-video-title">${v.snippet.title.substring(0,75)}${v.snippet.title.length>75?'…':''}</div>
+          <div class="ai-video-tags">
+            ${short?'<span class="badge bb">Short</span>':''}
+            <span class="perf-badge ${vbadge}">${vlbl}</span>
+          </div>
+          <div style="display:flex;gap:12px;font-size:10px;font-family:\'DM Mono\',monospace;color:var(--muted);margin-top:4px;flex-wrap:wrap">
+            <span>👁 ${fmtN(views)} vues</span>
+            <span>👍 ${fmtN(likes)} likes</span>
+            <span>💬 ${fmtN(cmts)} commentaires</span>
+            <span>📊 ${eng.toFixed(2)}% engagement</span>
+            <span>📅 ${day} ${hour}h · ${parseDur(v.contentDetails?.duration)}</span>
+          </div>
+        </div>
+        <div class="ai-score-ring" style="color:${sc_color};border-color:${sc_color}">${score}</div>
+      </div>
+      <div class="ai-grid">
+        <div class="ai-section">
+          <div class="ai-section-title">✅ Points forts (données réelles)</div>
+          <div class="ai-points">${strengths.map(s=>`<div class="ai-point pos">${s}</div>`).join('')}</div>
+        </div>
+        <div class="ai-section">
+          <div class="ai-section-title">⚠️ Points faibles (données réelles)</div>
+          <div class="ai-points">${weaknesses.length?weaknesses.map(s=>`<div class="ai-point neg">${s}</div>`).join(''):'<div class="ai-point pos">Aucun problème majeur détecté</div>'}</div>
+        </div>
+        <div class="ai-section">
+          <div class="ai-section-title">💡 Recommandations IA</div>
+          <div class="ai-points">${tips.length?tips.map(s=>`<div class="ai-point tip">${s}</div>`).join(''):'<div class="ai-point tip">Continue sur cette lancée !</div>'}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function runAIAnalysis() {
+  const btn = $id('btn-ai-run');
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Récupération des données…';
+  if (!S.videos.length && CHANNEL_ID) await fetchYT();
+  renderAIAnalysis();
+  btn.disabled = false;
+  btn.innerHTML = '<svg width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-2"/></svg> Relancer l\'analyse';
+  toast('Analyse IA complète — données réelles ✓', 'success');
+}
+
+function renderPublishTimeCharts(dayCount, dayViews, hourBuckets) {
+  const co = {responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#16161b',borderColor:'#2a2a35',borderWidth:1,titleColor:'#eaeaf0',bodyColor:'#9898b0',padding:8,cornerRadius:6,bodyFont:{family:'DM Mono'}}},scales:{x:{grid:{color:'rgba(30,30,38,.7)'},ticks:{color:'#4a4a60',font:{family:'DM Mono',size:9}}},y:{grid:{color:'rgba(30,30,38,.7)'},ticks:{color:'#4a4a60',font:{family:'DM Mono',size:9}}}}};
+  const dayN = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+  const dayAvgViews = dayN.map((_,d) => dayCount[d]>0 ? Math.round(dayViews[d]/dayCount[d]) : 0);
+  const dayColors = dayAvgViews.map(v => {
+    const mx = Math.max(...dayAvgViews);
+    return mx>0 && v===mx ? 'rgba(255,62,62,.8)' : 'rgba(255,62,62,.35)';
+  });
+  if(AC_AI['ch-day-perf'])AC_AI['ch-day-perf'].destroy();
+  const dayCtx=$id('ch-day-perf');
+  if(dayCtx) AC_AI['ch-day-perf']=new Chart(dayCtx,{type:'bar',data:{labels:dayN,datasets:[{data:dayAvgViews,backgroundColor:dayColors,borderColor:'#ff3e3e',borderWidth:1,borderRadius:4}]},options:co});
+
+  const sortedHours = Object.keys(hourBuckets).sort((a,b)=>parseInt(a)-parseInt(b));
+  const hourAvgViews = sortedHours.map(h => hourBuckets[h].count>0?Math.round(hourBuckets[h].views/hourBuckets[h].count):0);
+  const hourColors = hourAvgViews.map(v => {
+    const mx = Math.max(...hourAvgViews);
+    return mx>0&&v===mx?'rgba(59,130,246,.8)':'rgba(59,130,246,.35)';
+  });
+  if(AC_AI['ch-hour-perf'])AC_AI['ch-hour-perf'].destroy();
+  const hCtx=$id('ch-hour-perf');
+  if(hCtx) AC_AI['ch-hour-perf']=new Chart(hCtx,{type:'bar',data:{labels:sortedHours.map(h=>`${h}h`),datasets:[{data:hourAvgViews,backgroundColor:hourColors,borderColor:'#3b82f6',borderWidth:1,borderRadius:4}]},options:co});
+}
+
+// ══ COMPARAISON CHAÎNE — DONNÉES RÉELLES API ══
+const CMP_CHARTS = {};
+
+async function resolveChannelId(input) {
+  // Si c'est déjà un channel ID (commence par UC)
+  input = input.trim().replace('https://www.youtube.com/','').replace('https://youtube.com/','');
+  if (input.startsWith('UC') && input.length > 20) return input;
+
+  // Extraire le handle ou nom
+  let handle = input.replace('@','').replace('channel/','').replace('user/','').split('/')[0];
+
+  // Essayer par handle (@)
+  try {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&forHandle=${encodeURIComponent(handle)}&key=${YT_KEY}`);
+    const d = await r.json();
+    if (d.items?.length) return { id: d.items[0].id, data: d.items[0] };
+  } catch(e) {}
+
+  // Essayer par forUsername (ancienne API)
+  try {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&forUsername=${encodeURIComponent(handle)}&key=${YT_KEY}`);
+    const d = await r.json();
+    if (d.items?.length) return { id: d.items[0].id, data: d.items[0] };
+  } catch(e) {}
+
+  // Essayer par recherche
+  try {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&q=${encodeURIComponent(handle)}&maxResults=1&key=${YT_KEY}`);
+    const d = await r.json();
+    if (d.items?.length) {
+      const chId = d.items[0].snippet.channelId;
+      const r2 = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${chId}&key=${YT_KEY}`);
+      const d2 = await r2.json();
+      if (d2.items?.length) return { id: chId, data: d2.items[0] };
+    }
+  } catch(e) {}
+
+  return null;
+}
+
+async function fetchCompetitorVideos(channelId) {
+  try {
+    const sr = await ytF(`search?part=snippet&channelId=${channelId}&maxResults=20&order=date&type=video`);
+    if (!sr.items?.length) return [];
+    const ids = sr.items.map(i=>i.id.videoId).filter(Boolean).join(',');
+    if (!ids) return [];
+    const vr = await ytF(`videos?part=snippet,statistics,contentDetails&id=${ids}`);
+    return vr.items || [];
+  } catch(e) { return []; }
+}
+
+async function runComparison() {
+  const url = $id('cmp-url').value.trim();
+  if (!url) { toast('Entre une URL ou un nom de chaîne', 'warn'); return; }
+
+  $id('cmp-placeholder').style.display = 'none';
+  $id('cmp-content').style.display = 'none';
+  $id('cmp-loading').style.display = '';
+  toast('Récupération des données YouTube en cours…', 'success');
+
+  try {
+    // Résoudre l'ID de la chaîne concurrente
+    const resolved = await resolveChannelId(url);
+    if (!resolved) {
+      $id('cmp-loading').style.display = 'none';
+      $id('cmp-placeholder').style.display = '';
+      toast('Chaîne introuvable — vérifie l\'URL ou le nom', 'error');
+      return;
+    }
+
+    const theirChannel = resolved.data;
+    const theirVids = await fetchCompetitorVideos(resolved.id);
+
+    // Données réelles de MA chaîne
+    const mySubs = parseInt(S.channel?.statistics.subscriberCount)||0;
+    const myTotalViews = parseInt(S.channel?.statistics.viewCount)||0;
+    const myVidCount = parseInt(S.channel?.statistics.videoCount)||0;
+    const myAvgViews = S.videos.length ? Math.round(S.videos.reduce((s,v)=>s+parseInt(v.statistics.viewCount||0),0)/S.videos.length) : 0;
+    const myAvgEng = S.videos.length ? S.videos.reduce((s,v)=>s+engagementRate(v),0)/S.videos.length : 0;
+
+    // Données réelles de LEUR chaîne
+    const theirSubs = parseInt(theirChannel.statistics.subscriberCount)||0;
+    const theirTotalViews = parseInt(theirChannel.statistics.viewCount)||0;
+    const theirVidCount = parseInt(theirChannel.statistics.videoCount)||0;
+    const theirAvgViews = theirVids.length ? Math.round(theirVids.reduce((s,v)=>s+parseInt(v.statistics.viewCount||0),0)/theirVids.length) : 0;
+    const theirAvgEng = theirVids.length ? theirVids.reduce((s,v)=>s+engagementRate(v),0)/theirVids.length : 0;
+
+    // Fréquence de publication (sur 20 dernières vidéos)
+    function calcFreq(vids) {
+      if (vids.length < 2) return 0;
+      const sorted = [...vids].sort((a,b)=>new Date(a.snippet.publishedAt)-new Date(b.snippet.publishedAt));
+      const firstDate = new Date(sorted[0].snippet.publishedAt);
+      const lastDate = new Date(sorted[sorted.length-1].snippet.publishedAt);
+      const weeks = Math.max(1, (lastDate-firstDate)/(1000*60*60*24*7));
+      return (vids.length/weeks).toFixed(1);
+    }
+
+    const myFreqVal = S.videos.length >= 2 ? calcFreq(S.videos) : '—';
+    const theirFreqVal = theirVids.length >= 2 ? calcFreq(theirVids) : '—';
+
+    const gap = theirSubs - mySubs;
+    const score = theirSubs > 0 ? Math.round(Math.min(99, (mySubs/theirSubs)*100)) : 100;
+    const theirName = theirChannel.snippet.title;
+
+    // Afficher les données
+    $id('cmp-my-subs').textContent = fmtN(mySubs);
+    $id('cmp-my-views').textContent = fmtN(myAvgViews) + ' vues moy.';
+    $id('cmp-their-subs').textContent = fmtN(theirSubs);
+    $id('cmp-their-views').textContent = fmtN(theirAvgViews) + ' vues moy.';
+    $id('cmp-their-name').textContent = theirName;
+    $id('cmp-gap-subs').textContent = gap>0 ? '-'+fmtN(gap) : '+'+fmtN(Math.abs(gap));
+    $id('cmp-gap-subs').className = 'sv '+(gap>0?'dn':'up');
+    $id('cmp-score').textContent = score + '/100';
+
+    // Graphique barres — vues des vraies vidéos
+    const co2 = {responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#9898b0',font:{family:'DM Mono',size:9}}},tooltip:{backgroundColor:'#16161b',borderColor:'#2a2a35',borderWidth:1,titleColor:'#eaeaf0',bodyColor:'#9898b0',padding:8,cornerRadius:6,bodyFont:{family:'DM Mono'}}},scales:{x:{grid:{color:'rgba(30,30,38,.7)'},ticks:{color:'#4a4a60',font:{family:'DM Mono',size:9}}},y:{grid:{color:'rgba(30,30,38,.7)'},ticks:{color:'#4a4a60',font:{family:'DM Mono',size:9}}}}};
+
+    // Radar — normaliser par rapport au max de chaque catégorie
+    const maxSubs = Math.max(mySubs,theirSubs)||1;
+    const maxViews = Math.max(myAvgViews,theirAvgViews)||1;
+    const maxEng = Math.max(myAvgEng,theirAvgEng)||1;
+    const maxFreq = Math.max(parseFloat(myFreqVal)||0,parseFloat(theirFreqVal)||0)||1;
+
+    function norm(v,mx){ return Math.round((v/mx)*100); }
+
+    if(CMP_CHARTS['cmp-radar'])CMP_CHARTS['cmp-radar'].destroy();
+    CMP_CHARTS['cmp-radar']=new Chart($id('cmp-radar'),{type:'radar',data:{labels:['Abonnés','Vues moy.','Engagement','Publications/sem','Vidéos totales'],datasets:[
+      {label:S.channel?.snippet.title||'Ta chaîne',data:[norm(mySubs,maxSubs),norm(myAvgViews,maxViews),norm(myAvgEng,maxEng),norm(parseFloat(myFreqVal)||0,maxFreq),norm(myVidCount,Math.max(myVidCount,theirVidCount)||1)],backgroundColor:'rgba(255,62,62,.15)',borderColor:'#ff3e3e',pointBackgroundColor:'#ff3e3e',pointRadius:3},
+      {label:theirName,data:[norm(theirSubs,maxSubs),norm(theirAvgViews,maxViews),norm(theirAvgEng,maxEng),norm(parseFloat(theirFreqVal)||0,maxFreq),norm(theirVidCount,Math.max(myVidCount,theirVidCount)||1)],backgroundColor:'rgba(59,130,246,.1)',borderColor:'#3b82f6',pointBackgroundColor:'#3b82f6',pointRadius:3}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#9898b0',font:{family:'DM Mono',size:9}}}},scales:{r:{grid:{color:'rgba(30,30,38,.5)'},ticks:{color:'transparent',backdropColor:'transparent'},pointLabels:{color:'#9898b0',font:{family:'DM Mono',size:9}},angleLines:{color:'rgba(30,30,38,.5)'}}}}});
+
+    // Barres — 6 vraies vidéos de chaque chaîne
+    const myTop6 = [...S.videos].sort((a,b)=>new Date(b.snippet.publishedAt)-new Date(a.snippet.publishedAt)).slice(0,6);
+    const theirTop6 = [...theirVids].sort((a,b)=>new Date(b.snippet.publishedAt)-new Date(a.snippet.publishedAt)).slice(0,6);
+    const maxLen = Math.max(myTop6.length,theirTop6.length);
+    const labels = Array.from({length:maxLen},(_,i)=>`V${i+1}`);
+    if(CMP_CHARTS['cmp-bar'])CMP_CHARTS['cmp-bar'].destroy();
+    CMP_CHARTS['cmp-bar']=new Chart($id('cmp-bar'),{type:'bar',data:{labels,datasets:[
+      {label:S.channel?.snippet.title||'Ta chaîne',data:myTop6.map(v=>parseInt(v.statistics.viewCount)||0),backgroundColor:'rgba(255,62,62,.55)',borderColor:'#ff3e3e',borderWidth:1,borderRadius:4},
+      {label:theirName,data:theirTop6.map(v=>parseInt(v.statistics.viewCount)||0),backgroundColor:'rgba(59,130,246,.45)',borderColor:'#3b82f6',borderWidth:1,borderRadius:4}
+    ]},options:{...co2}});
+
+    // Fréquence de publication semaine par semaine (vraies dates)
+    function weeklyFreq(vids, nWeeks=12) {
+      const now = new Date();
+      const buckets = Array.from({length:nWeeks},(_,i)=>0);
+      vids.forEach(v => {
+        const daysAgo = (now-new Date(v.snippet.publishedAt))/(1000*60*60*24);
+        const weekIdx = Math.floor(daysAgo/7);
+        if (weekIdx < nWeeks) buckets[nWeeks-1-weekIdx]++;
+      });
+      return buckets;
+    }
+    const weeks = Array.from({length:12},(_,i)=>`S-${11-i}`);
+    if(CMP_CHARTS['cmp-freq'])CMP_CHARTS['cmp-freq'].destroy();
+    CMP_CHARTS['cmp-freq']=new Chart($id('cmp-freq'),{type:'line',data:{labels:weeks,datasets:[
+      {label:S.channel?.snippet.title||'Ta chaîne',data:weeklyFreq(S.videos),borderColor:'#ff3e3e',backgroundColor:'rgba(255,62,62,.07)',tension:.4,fill:true,pointRadius:3,pointBackgroundColor:'#ff3e3e'},
+      {label:theirName,data:weeklyFreq(theirVids),borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,.07)',tension:.4,fill:true,pointRadius:3,pointBackgroundColor:'#3b82f6'}
+    ]},options:{...co2}});
+
+    // Tableau de métriques réelles
+    function diffCell(my,their,bigger=true){
+      if(my===0&&their===0)return '<span class="nt">—</span>';
+      const better = bigger ? my>=their : my<=their;
+      const diff = their>0?((my-their)/their*100).toFixed(1):0;
+      return `<span class="${better?'up':'dn'}">${diff>0?'+':''}${diff}%</span>`;
+    }
+    const metrics = [
+      ['Abonnés',fmtN(mySubs),fmtN(theirSubs),diffCell(mySubs,theirSubs)],
+      ['Vues totales',fmtN(myTotalViews),fmtN(theirTotalViews),diffCell(myTotalViews,theirTotalViews)],
+      ['Vues moy./vidéo',fmtN(myAvgViews),fmtN(theirAvgViews),diffCell(myAvgViews,theirAvgViews)],
+      ['Engagement moy.',myAvgEng.toFixed(2)+'%',theirAvgEng.toFixed(2)+'%',diffCell(myAvgEng,theirAvgEng)],
+      ['Vidéos publiées',fmtN(myVidCount),fmtN(theirVidCount),'<span class="nt">info</span>'],
+      ['Publications/sem',myFreqVal,theirFreqVal,diffCell(parseFloat(myFreqVal)||0,parseFloat(theirFreqVal)||0)],
+    ];
+    $id('cmp-table-body').innerHTML = metrics.map(([m,my,th,ec])=>`<tr><td style="font-weight:700;font-size:11px">${m}</td><td class="mono" style="color:var(--accent)">${my}</td><td class="mono" style="color:var(--blue)">${th}</td><td class="mono">${ec}</td></tr>`).join('');
+
+    // Analyse stratégique basée sur les vraies données
+    const engAdvantage = myAvgEng > theirAvgEng;
+    const viewsGap = theirAvgViews>0 ? Math.round((theirAvgViews-myAvgViews)/theirAvgViews*100) : 0;
+    const freqGap = (parseFloat(theirFreqVal)||0)-(parseFloat(myFreqVal)||0);
+    let stratHtml = `Comparaison basée sur les <strong style="color:var(--text)">données réelles YouTube API</strong> de ta chaîne vs <strong style="color:var(--blue)">${theirName}</strong>.<br><br>`;
+    if(engAdvantage) {
+      stratHtml += `<strong style="color:var(--green)">✅ Avantage engagement :</strong> ton taux d'engagement (${myAvgEng.toFixed(2)}%) est supérieur à ${theirName} (${theirAvgEng.toFixed(2)}%) — ta communauté est plus engagée.<br><br>`;
+    } else {
+      stratHtml += `<strong style="color:var(--yellow)">⚠️ Engagement :</strong> ${theirName} génère ${theirAvgEng.toFixed(2)}% d'engagement vs ${myAvgEng.toFixed(2)}% pour toi. Travaille les appels à l'action.<br><br>`;
+    }
+    if(viewsGap>0) {
+      stratHtml += `<strong style="color:var(--accent)">📊 Vues :</strong> ${theirName} obtient en moyenne ${viewsGap}% de vues en plus par vidéo. `;
+    }
+    if(freqGap>0.3) {
+      stratHtml += `Ils publient ${freqGap.toFixed(1)} vidéos/semaine de plus — la régularité est un levier clé à améliorer.`;
+    } else if(freqGap<-0.3) {
+      stratHtml += `Tu publies plus fréquemment qu'eux — assure-toi de maintenir cette cadence avec un contenu de qualité.`;
+    }
+
+    $id('cmp-strategy').innerHTML = stratHtml;
+    $id('cmp-loading').style.display = 'none';
+    $id('cmp-content').style.display = '';
+    toast('Comparaison chargée — données réelles API ✓', 'success');
+
+  } catch(e) {
+    console.error('Comparison error:', e);
+    $id('cmp-loading').style.display = 'none';
+    $id('cmp-placeholder').style.display = '';
+    toast('Erreur lors de la récupération : ' + e.message, 'error');
+  }
+}
+
+// ══ TENDANCES — VRAIES DONNÉES YOUTUBE API ══
+// Aucune donnée inventée. Tout vient de YouTube Data API v3.
+
+let S_TRENDS = { raw: [], filtered: [], query: '' };
+const TR_CHARTS = {};
+
+// Calcule un score de viralité réel basé sur les statistiques de la vidéo
+function calcViralScore(v) {
+  const views  = parseInt(v.statistics?.viewCount)  || 0;
+  const likes  = parseInt(v.statistics?.likeCount)  || 0;
+  const cmts   = parseInt(v.statistics?.commentCount)|| 0;
+  const durSec = parseDurSec(v.contentDetails?.duration);
+  const pubDate = new Date(v.snippet.publishedAt);
+  const ageDays = Math.max(1, (Date.now() - pubDate) / 86400000);
+
+  // Vélocité : vues par jour depuis publication (plus récent = plus valorisé)
+  const velocity = views / ageDays;
+  // Engagement pondéré
+  const engScore = views > 0 ? ((likes + cmts) / views) * 100 : 0;
+  // Bonus Short (algorithme favorise les Shorts en découverte)
+  const shortBonus = durSec <= 60 ? 1.15 : 1;
+  // Score composite normalisé sur 100 (sera normalisé après sur l'ensemble)
+  return { views, likes, cmts, velocity, engScore, durSec, ageDays, shortBonus, raw: velocity * (1 + engScore/100) * shortBonus };
+}
+
+function normalizeScores(videos) {
+  const raws = videos.map(v => v._scoreData.raw);
+  const maxRaw = Math.max(...raws) || 1;
+  return videos.map(v => ({
+    ...v,
+    viralScore: Math.round((v._scoreData.raw / maxRaw) * 100)
+  }));
+}
+
+// Détermine le type de vidéo depuis la durée et les tags
+function detectVideoType(v) {
+  const dur = parseDurSec(v.contentDetails?.duration);
+  if (dur <= 60) return 'Short';
+  if (v.snippet.liveBroadcastContent === 'live') return 'Live';
+  if (v.snippet.liveBroadcastContent === 'completed') return 'Rediffusion live';
+  if (dur < 300) return 'Vidéo courte';
+  if (dur < 1200) return 'Vidéo moyenne';
+  return 'Vidéo longue';
+}
+
+// Requêtes de recherche par thématique
+const TREND_QUERIES = {
+  'roleplay francophone': ['roleplay francophone', 'rp francophone', 'roleplay fr'],
+  'roleplay français':    ['roleplay français', 'rp français', 'roleplay france'],
+  'nova life rp':         ['nova life rp', 'nova life roleplay', 'nova life fr'],
+  'roblox français':      ['roblox fr', 'roblox français', 'roblox france'],
+  'roblox roleplay fr':   ['roblox roleplay fr', 'roblox rp fr'],
+  'fivem roleplay fr':    ['fivem rp fr', 'fivem roleplay français', 'gta rp fr'],
+};
+
+async function fetchTrendVideos(queries) {
+  // Recherche les 10 vidéos les plus récentes pour chaque requête
+  const allVideoIds = new Set();
+  const snippetMap = {};
+
+  for (const q of queries) {
+    try {
+      const res = await ytF(`search?part=snippet&type=video&q=${encodeURIComponent(q)}&maxResults=10&order=viewCount&regionCode=FR&relevanceLanguage=fr`);
+      if (res.items) {
+        for (const item of res.items) {
+          const vid = item.id?.videoId;
+          if (vid) { allVideoIds.add(vid); snippetMap[vid] = item.snippet; }
+        }
+      }
+    } catch(e) { console.warn('Search error for', q, e); }
+  }
+
+  if (!allVideoIds.size) return [];
+
+  // Récupérer les statistiques complètes (vues, likes, commentaires, durée)
+  const ids = [...allVideoIds].slice(0, 30).join(',');
+  const details = await ytF(`videos?part=snippet,statistics,contentDetails&id=${ids}`);
+  return (details.items || []).map(v => ({
+    ...v,
+    _scoreData: calcViralScore(v)
+  }));
+}
+
+async function loadTrends() {
+  const queryKey = $id('trend-query-select')?.value || 'roleplay francophone';
+  const queries = TREND_QUERIES[queryKey] || [queryKey];
+
+  // UI: loading
+  $id('trends-init').style.display = 'none';
+  $id('trends-empty').style.display = 'none';
+  $id('trends-content').style.display = 'none';
+  $id('trends-loading').style.display = '';
+  $id('trends-loading-txt').textContent = `Recherche "${queryKey}" sur YouTube…`;
+  $id('btn-trend-refresh').disabled = true;
+
+  try {
+    const videos = await fetchTrendVideos(queries);
+
+    if (!videos.length) {
+      $id('trends-loading').style.display = 'none';
+      $id('trends-empty').style.display = '';
+      $id('trends-empty-msg').textContent = `Aucun résultat pour "${queryKey}". Essaie une autre requête.`;
+      $id('btn-trend-refresh').disabled = false;
+      return;
+    }
+
+    // Normaliser les scores et trier par viralité
+    const scored = normalizeScores(videos).sort((a,b) => b.viralScore - a.viralScore);
+    S_TRENDS.raw = scored;
+    S_TRENDS.filtered = scored;
+    S_TRENDS.query = queryKey;
+
+    renderTrendResults();
+
+    $id('trends-loading').style.display = 'none';
+    $id('trends-content').style.display = '';
+    $id('trends-sub').textContent = `${scored.length} vidéos réelles · "${queryKey}" · YouTube API`;
+    setT('tr-results-title', `${scored.length} vidéos trouvées pour "${queryKey}" — triées par score de viralité réel`);
+    toast(`${scored.length} vidéos chargées depuis YouTube ✓`, 'success');
+
+  } catch(e) {
+    console.error('Trends error:', e);
+    $id('trends-loading').style.display = 'none';
+    $id('trends-init').style.display = '';
+    toast('Erreur API YouTube : ' + e.message, 'error');
+  }
+  $id('btn-trend-refresh').disabled = false;
+}
+
+function onTrendQueryChange() {
+  // Reset l'affichage sans recharger automatiquement
+  $id('trends-content').style.display = 'none';
+  $id('trends-init').style.display = '';
+}
+
+function filterTrendsByType() {
+  const filter = $id('trend-type-filter')?.value || 'all';
+  if (!S_TRENDS.raw.length) return;
+  if (filter === 'all') {
+    S_TRENDS.filtered = S_TRENDS.raw;
+  } else if (filter === 'short') {
+    S_TRENDS.filtered = S_TRENDS.raw.filter(v => parseDurSec(v.contentDetails?.duration) <= 60);
+  } else if (filter === 'video') {
+    S_TRENDS.filtered = S_TRENDS.raw.filter(v => parseDurSec(v.contentDetails?.duration) > 60 && v.snippet.liveBroadcastContent !== 'live' && v.snippet.liveBroadcastContent !== 'completed');
+  }
+  renderTrendResults();
+}
+
+function renderTrendResults() {
+  const vids = S_TRENDS.filtered;
+  if (!vids.length) {
+    $id('trend-cards').innerHTML = '<div style="color:var(--muted);font-size:11px;font-family:DM Mono,monospace;padding:12px 0">Aucune vidéo pour ce filtre.</div>';
+    return;
+  }
+
+  // ── KPIs globaux ──────────────────────────────────────────────────────────
+  const totalViews = vids.reduce((s,v)=>s+(parseInt(v.statistics?.viewCount)||0),0);
+  const avgViews   = Math.round(totalViews / vids.length);
+  const avgEng     = vids.reduce((s,v)=>s+v._scoreData.engScore,0) / vids.length;
+  const shorts     = vids.filter(v=>parseDurSec(v.contentDetails?.duration)<=60).length;
+  const longVids   = vids.filter(v=>parseDurSec(v.contentDetails?.duration)>60).length;
+
+  $id('trends-kpis').innerHTML = `
+    <div class="card"><div class="card-title">Vidéos analysées</div><div class="sv">${vids.length}</div><div class="sl">résultats YouTube réels</div></div>
+    <div class="card"><div class="card-title">Vues totales</div><div class="sv">${fmtN(totalViews)}</div><div class="sl">dans cette niche</div></div>
+    <div class="card"><div class="card-title">Vues moyennes</div><div class="sv">${fmtN(avgViews)}</div><div class="sl">par vidéo tendance</div></div>
+    <div class="card"><div class="card-title">Engagement moyen</div><div class="sv ${avgEng>3?'up':''}">${avgEng.toFixed(2)}%</div><div class="sl">${shorts} Shorts · ${longVids} vidéos longues</div></div>`;
+
+  // ── Graphique barres — vues réelles ───────────────────────────────────────
+  const top10 = vids.slice(0,10);
+  const coT = {responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#16161b',borderColor:'#2a2a35',borderWidth:1,titleColor:'#eaeaf0',bodyColor:'#9898b0',padding:9,cornerRadius:6,callbacks:{label:(ctx)=>`${fmtN(ctx.raw)} vues`},titleFont:{family:'Syne',weight:'700'},bodyFont:{family:'DM Mono'}}},scales:{x:{grid:{color:'rgba(30,30,38,.7)'},ticks:{color:'#4a4a60',font:{family:'DM Mono',size:9},maxRotation:35}},y:{grid:{color:'rgba(30,30,38,.7)'},ticks:{color:'#4a4a60',font:{family:'DM Mono',size:9},callback:(v)=>fmtN(v)}}}};
+
+  if(TR_CHARTS['tr-bar'])TR_CHARTS['tr-bar'].destroy();
+  const barColors = top10.map(v => parseDurSec(v.contentDetails?.duration)<=60 ? 'rgba(59,130,246,.65)' : 'rgba(255,62,62,.6)');
+  const barBorders = top10.map(v => parseDurSec(v.contentDetails?.duration)<=60 ? '#3b82f6' : '#ff3e3e');
+  TR_CHARTS['tr-bar'] = new Chart($id('tr-bar'),{type:'bar',data:{
+    labels: top10.map(v=>v.snippet.channelTitle.substring(0,14)+'…'),
+    datasets:[{data:top10.map(v=>parseInt(v.statistics?.viewCount)||0),backgroundColor:barColors,borderColor:barBorders,borderWidth:1,borderRadius:4}]
+  },options:coT});
+
+  // ── Graphique donut — répartition formats ─────────────────────────────────
+  const typeCount = {Shorts:0,'Vidéos longues':0,'Vidéos courtes':0,'Lives/Rediff':0};
+  vids.forEach(v=>{
+    const t = detectVideoType(v);
+    if(t==='Short') typeCount['Shorts']++;
+    else if(t.includes('live')||t.includes('Live')||t.includes('Rediff')) typeCount['Lives/Rediff']++;
+    else if(parseDurSec(v.contentDetails?.duration)<600) typeCount['Vidéos courtes']++;
+    else typeCount['Vidéos longues']++;
+  });
+  if(TR_CHARTS['tr-pie'])TR_CHARTS['tr-pie'].destroy();
+  const pieData = Object.entries(typeCount).filter(([,v])=>v>0);
+  TR_CHARTS['tr-pie'] = new Chart($id('tr-pie'),{type:'doughnut',data:{
+    labels:pieData.map(([k])=>k),
+    datasets:[{data:pieData.map(([,v])=>v),backgroundColor:['rgba(59,130,246,.75)','rgba(255,62,62,.7)','rgba(245,158,11,.7)','rgba(168,85,247,.7)'],borderWidth:0}]
+  },options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#9898b0',font:{family:'DM Mono',size:9},boxWidth:10}},tooltip:{backgroundColor:'#16161b',borderColor:'#2a2a35',borderWidth:1,titleColor:'#eaeaf0',bodyColor:'#9898b0',padding:8,cornerRadius:6}}}});
+
+  // ── Liste des vraies vidéos ────────────────────────────────────────────────
+  $id('trend-cards').innerHTML = vids.map((v,i)=>{
+    const views   = parseInt(v.statistics?.viewCount)||0;
+    const likes   = parseInt(v.statistics?.likeCount)||0;
+    const cmts    = parseInt(v.statistics?.commentCount)||0;
+    const eng     = v._scoreData.engScore;
+    const score   = v.viralScore;
+    const type    = detectVideoType(v);
+    const sc_col  = score>=75?'var(--green)':score>=45?'var(--yellow)':'var(--accent)';
+    const sc_cls  = score>=75?'sca':score>=45?'scb':'scc';
+    const th      = v.snippet.thumbnails?.medium?.url||v.snippet.thumbnails?.default?.url||'';
+    const isS     = type==='Short';
+    const pubAgo  = Math.round(v._scoreData.ageDays);
+    const ageTxt  = pubAgo<=1?`Aujourd'hui`:pubAgo<=7?`Il y a ${pubAgo}j`:pubAgo<=30?`Il y a ${Math.round(pubAgo/7)}sem`:`Il y a ${Math.round(pubAgo/30)}mois`;
+    const vidUrl  = `https://www.youtube.com/watch?v=${v.id}`;
+    const chanUrl = `https://www.youtube.com/channel/${v.snippet.channelId}`;
+
+    return `<div style="display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+      <div style="color:var(--muted);font-size:11px;font-family:DM Mono,monospace;width:20px;text-align:center;padding-top:4px;flex-shrink:0">#${i+1}</div>
+      <div style="width:88px;height:50px;border-radius:6px;background:var(--surface3);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:16px;position:relative">
+        ${th?`<img src="${th}" style="width:100%;height:100%;object-fit:cover" alt=""/>`:(isS?'📱':'▶')}
+        ${isS?'<div style="position:absolute;bottom:2px;left:2px;background:var(--blue);color:white;font-size:7px;font-family:DM Mono,monospace;padding:1px 3px;border-radius:2px">SHORT</div>':''}
+      </div>
+      <div style="flex:1;min-width:0">
+        <a href="${vidUrl}" target="_blank" style="font-size:12px;font-weight:700;color:var(--text);text-decoration:none;line-height:1.4;display:block;margin-bottom:3px" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--text)'">${v.snippet.title.substring(0,70)}${v.snippet.title.length>70?'…':''}</a>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+          <a href="${chanUrl}" target="_blank" style="font-size:10px;font-weight:700;color:var(--blue);text-decoration:none;font-family:DM Mono,monospace" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${v.snippet.channelTitle}</a>
+          <span style="font-size:9px;color:var(--muted);font-family:DM Mono,monospace">· ${ageTxt}</span>
+          <span class="badge ${isS?'bb':type.includes('Live')||type.includes('Rediff')?'br':'by'}" style="font-size:8px">${type}</span>
+        </div>
+        <div style="display:flex;gap:10px;font-size:10px;font-family:DM Mono,monospace;color:var(--muted);flex-wrap:wrap">
+          <span>👁 <strong style="color:var(--text)">${fmtN(views)}</strong></span>
+          <span>👍 <strong style="color:var(--text)">${fmtN(likes)}</strong></span>
+          <span>💬 <strong style="color:var(--text)">${fmtN(cmts)}</strong></span>
+          <span>📊 <strong style="color:${eng>4?'var(--green)':'var(--text2)'}">${eng.toFixed(2)}%</strong> eng.</span>
+          <span>⏱ ${parseDur(v.contentDetails?.duration)}</span>
+        </div>
+      </div>
+      <div style="flex-shrink:0;text-align:center">
+        <div class="idea-score ${sc_cls}" style="margin:0 auto 4px">${score}</div>
+        <div style="font-size:8px;font-family:DM Mono,monospace;color:var(--muted)">viral</div>
+      </div>
+      <button class="btn btn-g btn-sm" style="flex-shrink:0;align-self:center" onclick="addTrendVideoToPlanning('${v.snippet.title.replace(/'/g,'\'').replace(/"/g,'').substring(0,60)}','${v.id}')">+ Plan.</button>
+    </div>`;
+  }).join('');
+
+  // ── Analyse IA de ce qui fonctionne ───────────────────────────────────────
+  renderTrendAnalysis(vids);
+}
+
+function renderTrendAnalysis(vids) {
+  if (!vids.length) return;
+
+  // Extraire les patterns réels depuis les vraies vidéos
+  const top5 = vids.slice(0,5);
+  const shorts = vids.filter(v=>parseDurSec(v.contentDetails?.duration)<=60);
+  const longV  = vids.filter(v=>parseDurSec(v.contentDetails?.duration)>60);
+
+  // Durée moyenne des top 5
+  const avgDurTop5 = top5.reduce((s,v)=>s+parseDurSec(v.contentDetails?.duration),0)/top5.length;
+  const avgDurMin = Math.round(avgDurTop5/60);
+
+  // Engagement moyen top 5 vs reste
+  const engTop5 = top5.reduce((s,v)=>s+v._scoreData.engScore,0)/top5.length;
+  const engRest = vids.slice(5).length ? vids.slice(5).reduce((s,v)=>s+v._scoreData.engScore,0)/vids.slice(5).length : 0;
+
+  // Heure de publication des top 5
+  const pubHours = top5.map(v=>new Date(v.snippet.publishedAt).getHours());
+  const avgHour = Math.round(pubHours.reduce((s,h)=>s+h,0)/pubHours.length);
+
+  // Top créateurs uniques dans les résultats
+  const channelCount = {};
+  vids.forEach(v=>{
+    const ch=v.snippet.channelTitle;
+    if(!channelCount[ch]) channelCount[ch]={count:0,views:0,channelId:v.snippet.channelId};
+    channelCount[ch].count++;
+    channelCount[ch].views+=parseInt(v.statistics?.viewCount)||0;
+  });
+  const topChannels = Object.entries(channelCount).sort((a,b)=>b[1].views-a[1].views).slice(0,4);
+
+  // Mots récurrents dans les titres des top vidéos
+  const titleWords = top5.flatMap(v=>v.snippet.title.toLowerCase().split(/[\s\-|:!?]+/)).filter(w=>w.length>4&&!['dans','cette','avec','pour','plus','comme','mais','sont','très','leur','cest','quil','quon','les','des','une','sur','pas','tout'].includes(w));
+  const wordFreq = {};
+  titleWords.forEach(w=>{wordFreq[w]=(wordFreq[w]||0)+1});
+  const topWords = Object.entries(wordFreq).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([w])=>w);
+
+  const el = $id('trend-analysis');
+  el.innerHTML = `
+    <div class="g2" style="margin-bottom:12px">
+      <div class="ai-section">
+        <div class="ai-section-title">📹 Ce qui fonctionne (top 5 vidéos)</div>
+        <div class="ai-points">
+          <div class="ai-point pos">Durée moyenne des vidéos les plus vues : <strong>${avgDurMin > 1 ? avgDurMin+'min' : 'Short (≤60s)'}</strong></div>
+          <div class="ai-point pos">Engagement top 5 : <strong>${engTop5.toFixed(2)}%</strong>${engRest>0?' vs '+engRest.toFixed(2)+'% pour le reste':''}</div>
+          <div class="ai-point pos">Heure de publication des tops : vers <strong>${avgHour}h</strong></div>
+          ${shorts.length>0?`<div class="ai-point tip">Les Shorts représentent <strong>${shorts.length}/${vids.length}</strong> vidéos dans cette niche — format actif</div>`:''}
+          ${longV.length>0?`<div class="ai-point tip">Vidéos longues présentes : <strong>${longV.length}</strong> — format roleplay narratif confirmé</div>`:''}
+        </div>
+      </div>
+      <div class="ai-section">
+        <div class="ai-section-title">🔑 Mots-clés récurrents dans les titres qui marchent</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px">
+          ${topWords.map(w=>`<span class="badge bb" style="font-size:10px;padding:3px 8px">${w}</span>`).join('')}
+          ${topWords.length===0?'<span style="font-size:11px;color:var(--muted)">Analyse des titres en cours…</span>':''}
+        </div>
+      </div>
+    </div>
+    <div class="ai-section" style="margin-bottom:12px">
+      <div class="ai-section-title">🏆 Créateurs qui dominent cette niche (par vues cumulées)</div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+        ${topChannels.map(([name,data],i)=>`
+          <div style="display:flex;align-items:center;gap:10px">
+            <div style="width:20px;font-size:10px;font-family:DM Mono,monospace;color:var(--muted);text-align:center">#${i+1}</div>
+            <a href="https://www.youtube.com/channel/${data.channelId}" target="_blank" style="font-size:12px;font-weight:700;color:var(--text);text-decoration:none;flex:1" onmouseover="this.style.color='var(--blue)'" onmouseout="this.style.color='var(--text)'">${name}</a>
+            <span style="font-size:10px;font-family:DM Mono,monospace;color:var(--muted)">${data.count} vidéo${data.count>1?'s':''} · ${fmtN(data.views)} vues</span>
+            <div style="width:80px"><div class="pb"><div class="pf" style="width:${Math.round(data.views/topChannels[0][1].views*100)}%;background:var(--blue)"></div></div></div>
+          </div>`).join('')}
+      </div>
+    </div>
+    <div class="ai-section">
+      <div class="ai-section-title">💡 Ce que tu peux en tirer pour tes prochaines vidéos</div>
+      <div class="ai-points">
+        ${avgDurMin>1 && avgDurMin<20 ? `<div class="ai-point tip">Les vidéos qui performent le mieux durent ~${avgDurMin}min dans cette niche — cible ce format</div>` : ''}
+        ${avgDurMin>=20 ? `<div class="ai-point tip">Le format long (${avgDurMin}min+) domine — investis dans des sessions roleplay complètes</div>` : ''}
+        ${engTop5>3 ? `<div class="ai-point pos">L'engagement (${engTop5.toFixed(1)}%) est fort — les viewers de cette niche sont actifs, exploite les appels à l'action</div>` : ''}
+        ${shorts.length>longV.length ? `<div class="ai-point tip">Les Shorts dominent (${shorts.length}/${vids.length}) — crée des clips courts depuis tes longues vidéos pour toucher plus de monde</div>` : ''}
+        ${topWords.length>0 ? `<div class="ai-point tip">Intègre ces mots dans tes prochains titres : ${topWords.slice(0,4).map(w=>'<strong>'+w+'</strong>').join(', ')}</div>` : ''}
+        <div class="ai-point tip">Publie vers <strong>${avgHour}h</strong> — c'est quand les top vidéos de cette niche ont été mises en ligne</div>
+      </div>
+    </div>`;
+}
+
+async function addTrendVideoToPlanning(title, videoId) {
+  const url = videoId ? `https://www.youtube.com/watch?v=${videoId}` : '';
+  await saveKCardData({title, col:'idee', prio:'high', due:'', notes:`Inspiré d'une tendance YouTube
+${url}`, createdAt:new Date().toISOString()});
+  toast('Vidéo tendance ajoutée au planning ✓', 'success');
+}
+
+// Fonction stub pour compatibilité (ancien nav handler)
+function renderTrends() {}
+function renderTrendCharts() {}
+
+let dragId = null;
+function renderKanban() {
+  const board = $id('kb-board');
+  board.innerHTML = KCOLS.map(col => {
+    const cards = S.kanban[col.id]||[];
+    return `<div class="kcol" id="kcol-${col.id}" ondragover="kOver(event,this)" ondrop="kDrop(event,'${col.id}')" ondragleave="kLeave(this)">
+      <div class="kcol-head"><span>${col.lbl}</span><span class="kcnt" id="kc-${col.id}">${cards.length}</span></div>
+      <div id="kk-${col.id}">${cards.map(c=>kCardHTML(c)).join('')}</div>
+      <div class="kdrop">Déposer ici</div>
+    </div>`;
+  }).join('');
+}
+function kCardHTML(c) {
+  const pc = c.prio==='high'?'var(--accent)':c.prio==='low'?'var(--muted)':'var(--border2)';
+  return `<div class="kcard" id="kcard-${c.id}" draggable="true" ondragstart="kStart(event,'${c.id}')" ondragend="kEnd(event)">
+    <div class="kcard-bar" style="background:${pc}"></div>
+    <button class="kcard-del" onclick="delKCard('${c.id}','${c.col}')">×</button>
+    <div class="kcard-title">${c.title}</div>
+    <div class="kcard-meta"><span class="badge bb">${c.col}</span><span>${c.due||'—'}</span></div>
+  </div>`;
+}
+function kStart(e,id){dragId=id;setTimeout(()=>{const el=$id('kcard-'+id);if(el)el.classList.add('dragging')},0)}
+function kEnd(){if(dragId){const el=$id('kcard-'+dragId);if(el)el.classList.remove('dragging')}document.querySelectorAll('.kcol').forEach(c=>c.classList.remove('dragover'));dragId=null}
+function kOver(e,el){e.preventDefault();el.classList.add('dragover')}
+function kLeave(el){el.classList.remove('dragover')}
+async function kDrop(e,colId){
+  e.preventDefault();document.querySelectorAll('.kcol').forEach(c=>c.classList.remove('dragover'));
+  if(!dragId)return;
+  let card=null,oldCol=null;
+  for(const[col,cards]of Object.entries(S.kanban)){const f=cards.find(c=>c.id===dragId);if(f){card=f;oldCol=col;break}}
+  if(!card||oldCol===colId)return;
+  S.kanban[oldCol]=S.kanban[oldCol].filter(c=>c.id!==dragId);
+  card.col=colId;S.kanban[colId].push(card);
+  renderKanban();setSyncState('syncing');
+  if(window._fbReady)await window.fbUpdate(`kanban/${dragId}`,{col:colId});
+  setSyncState('synced');
+}
+function openKModal(){$v2('km-title','');$v2('km-due','');$v2('km-notes','');$id('k-modal').classList.remove('hidden')}
+async function saveKCard(){
+  const title=$v('km-title').trim();if(!title){toast('Titre obligatoire','error');return}
+  const card={title,col:$v('km-col'),prio:$v('km-prio'),due:$v('km-due').trim(),notes:$v('km-notes').trim(),createdAt:new Date().toISOString()};
+  await saveKCardData(card);closeM('k-modal');toast('Carte ajoutée ✓','success');
+}
+async function saveKCardData(card){
+  setSyncState('syncing');
+  if(window._fbReady){const id=await window.fbAdd('kanban',card);card.id=id}
+  else card.id='local_'+Date.now();
+  S.kanban[card.col]=S.kanban[card.col]||[];S.kanban[card.col].push(card);
+  renderKanban();setSyncState('synced');
+}
+async function delKCard(id,col){
+  S.kanban[col]=(S.kanban[col]||[]).filter(c=>c.id!==id);
+  if(window._fbReady)await window.fbDelete(`kanban/${id}`);
+  renderKanban();toast('Carte supprimée','warn');
+}
+
+// ══ LIVE ══
+function fillLiveForm(){$v2('lv-title',S.live.title||'');$v2('lv-date',S.live.date||'');$v2('lv-desc',S.live.desc||'');$v2('lv-dur',S.live.dur||'');$v2('lv-notes',S.live.notes||'');renderChecklist()}
+function renderChecklist(){
+  const items=S.live.checklist||[];const el=$id('ck-list');
+  if(!items.length){el.innerHTML=`<div style="color:var(--muted);font-size:11px;font-family:DM Mono,monospace;padding:8px 0">Aucun item. Ajoute des éléments ci-dessous.</div>`;updCk();return}
+  el.innerHTML=items.map((item,i)=>`<div class="ci ${item.done?'done':''}" onclick="toggleCk(${i})">
+    <div class="cb ${item.done?'on':''}"></div>
+    <span class="cl" style="flex:1">${item.text}</span>
+    <span onclick="event.stopPropagation();rmCk(${i})" style="color:var(--muted);cursor:pointer;font-size:14px;padding:0 3px;opacity:.4">×</span>
+  </div>`).join('');
+  updCk();
+}
+function toggleCk(i){S.live.checklist[i].done=!S.live.checklist[i].done;renderChecklist()}
+function rmCk(i){S.live.checklist.splice(i,1);renderChecklist()}
+function addCkItem(){const v=$id('ck-new').value.trim();if(!v)return;S.live.checklist=S.live.checklist||[];S.live.checklist.push({text:v,done:false});$id('ck-new').value='';renderChecklist()}
+function updCk(){const items=S.live.checklist||[];const done=items.filter(i=>i.done).length;const tot=items.length;setT('ck-progress',`${done} / ${tot}`);const pct=tot?Math.round(done/tot*100):0;$id('ck-pf').style.width=pct+'%';setT('ck-pct',pct+'% complété')}
+async function saveLive(){
+  S.live.title=$v('lv-title');S.live.date=$v('lv-date');S.live.desc=$v('lv-desc');S.live.dur=$v('lv-dur');S.live.notes=$v('lv-notes');
+  setSyncState('syncing');
+  if(window._fbReady)await window.fbSet('live/current',S.live);
+  setSyncState('synced');toast('Live sauvegardé dans Firestore ✓','success');
+}
+
+// ══ SETTINGS ══
+function fillSettingsForms(){
+  $v2('s-yt-key', YT_KEY);
+  $v2('s-ch-id', CHANNEL_ID);
+  $v2('s-max', MAX_RESULTS);
+}
+async function saveSettings(){
+  CHANNEL_ID = $v('s-ch-id');
+  MAX_RESULTS = parseInt($v('s-max'))||25;
+  localStorage.setItem('ytcp_channel_id', CHANNEL_ID);
+  localStorage.setItem('ytcp_max', MAX_RESULTS);
+  if(window._fbReady) await window.fbSet('config/prefs',{channelId:CHANNEL_ID,maxResults:MAX_RESULTS});
+  toast(`Paramètres sauvegardés ✓`,'success');
+  if(CHANNEL_ID) await fetchYT();
+}
+async function testYT(){
+  const key=$v('s-yt-key'),chId=$v('s-ch-id');
+  const res=$id('yt-test');
+  if(!chId){res.style.color='var(--accent)';res.textContent='⚠ Entre ton Channel ID';return}
+  res.style.color='var(--muted)';res.textContent='Test en cours…';
+  try{
+    const r=await fetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${chId}&key=${key}`);
+    const d=await r.json();
+    if(d.items?.length){res.style.color='var(--green)';res.textContent=`✓ ${d.items[0].snippet.title} · ${fmtN(d.items[0].statistics.subscriberCount)} abonnés`}
+    else{res.style.color='var(--accent)';res.textContent='✗ Channel ID introuvable'}
+  }catch(e){res.style.color='var(--accent)';res.textContent='✗ '+e.message}
+}
+
+// ══ SYNC ══
+function setSyncState(state){
+  const dot=$id('sync-dot'),lbl=$id('sync-label');
+  dot.className='sync-dot '+(state==='syncing'?'syncing':state==='err'?'err':'synced');
+  lbl.textContent=state==='syncing'?'Sync…':state==='err'?'Erreur':'Synced';
+}
+function setLastSync(){$id('last-sync').textContent='Sync '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
+
+// ══ MODALS ══
+function closeM(id){$id(id).classList.add('hidden')}
+document.querySelectorAll('.modal-bg').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.add('hidden')}));
+
+// ══ TOAST ══
+let _tt;
+function toast(msg,type='success'){
+  clearTimeout(_tt);setT('tmsg',msg);
+  $id('tdot').style.background=type==='error'?'var(--accent)':type==='warn'?'var(--yellow)':'var(--green)';
+  $id('toast').classList.add('show');_tt=setTimeout(()=>$id('toast').classList.remove('show'),3000);
+}
+
+// ══ UTILS ══
+function $id(id){return document.getElementById(id)}
+function $v(id){const el=$id(id);return el?el.value.trim():''}
+function $v2(id,val){const el=$id(id);if(el)el.value=val}
+function setT(id,val){const el=$id(id);if(el)el.textContent=val}
+function fmtN(n){const v=parseInt(n)||0;if(v>=1000000)return(v/1000000).toFixed(1)+'M';if(v>=1000)return(v/1000).toFixed(1)+'K';return v.toString()}
+function fmtD(iso){if(!iso)return'—';return new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'})}
+function fmtHeure(iso){if(!iso)return'—';const d=new Date(iso);return d.getHours()+'h'+String(d.getMinutes()).padStart(2,'0')}
+function fmtJour(iso){if(!iso)return'—';const days=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];return days[new Date(iso).getDay()]}
+function parseDur(dur){if(!dur)return'—';const m=dur.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);if(!m)return'—';const h=parseInt(m[1]||0),mn=parseInt(m[2]||0),s=parseInt(m[3]||0);return h?`${h}h${String(mn).padStart(2,'0')}`:`${mn}:${String(s).padStart(2,'0')}`}
+function parseDurSec(dur){if(!dur)return 0;const m=dur.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);if(!m)return 0;return(parseInt(m[1]||0)*3600)+(parseInt(m[2]||0)*60)+parseInt(m[3]||0)}
+</script>
+<script>
+// ══ PWA SERVICE WORKER REGISTRATION ══
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js')
+      .then(r => console.log('SW registered:', r.scope))
+      .catch(e => console.log('SW error:', e));
+  });
+}
+</script>
+</body>
+</html>
