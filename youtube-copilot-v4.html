@@ -309,26 +309,28 @@ select option{background:var(--surface2)}
 hr.div{border:none;border-top:1px solid var(--border);margin:14px 0}
 
 /* ══════════════════════════════════════════════
-   MOBILE — RESPONSIVE (≤768px)
-   Sidebar → Bottom nav tabbar
-   Layout → plein écran vertical
+   MOBILE — Bottom nav + Layout responsive
    ══════════════════════════════════════════════ */
 
-/* Bottom nav tabbar (visible uniquement mobile) */
+/* ── Bottom nav : caché par défaut (desktop) ── */
 #bottom-nav {
   display: none;
   position: fixed;
   bottom: 0; left: 0; right: 0;
-  height: 60px;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  z-index: 200;
-  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 300;
+  flex-direction: column;
+  background: #0f0f12;
+  border-top: 1px solid #1e1e26;
 }
-.bnav-items {
+.bnav-safe {
+  /* zone cliquable au-dessus du safe area iPhone */
   display: flex;
-  height: 100%;
-  align-items: stretch;
+  height: 58px;
+}
+.bnav-inset {
+  /* safe area iPhone (notch bas) */
+  height: env(safe-area-inset-bottom, 0px);
+  background: #0f0f12;
 }
 .bnav-item {
   flex: 1;
@@ -336,133 +338,137 @@ hr.div{border:none;border-top:1px solid var(--border);margin:14px 0}
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   cursor: pointer;
-  color: var(--muted);
-  font-size: 9px;
-  font-family: 'DM Mono', monospace;
-  transition: color .15s;
-  padding: 6px 2px;
+  color: #4a4a60;
+  font-size: 10px;
+  font-weight: 600;
+  font-family: 'Syne', sans-serif;
   border: none;
   background: none;
   -webkit-tap-highlight-color: transparent;
+  transition: color .15s;
+  padding: 0;
 }
-.bnav-item svg { width: 20px; height: 20px; }
-.bnav-item.active { color: var(--accent); }
-.bnav-item .bnav-dot {
-  width: 4px; height: 4px; border-radius: 50%;
-  background: var(--accent); margin-top: 2px;
-  opacity: 0;
+.bnav-item svg {
+  width: 22px; height: 22px;
+  stroke-width: 1.8;
+  transition: color .15s;
 }
-.bnav-item.active .bnav-dot { opacity: 1; }
+.bnav-item span { font-size: 10px; line-height: 1; }
+.bnav-item.active { color: #ff3e3e; }
 
-/* Bouton "more" pour les pages secondaires */
+/* ── More panel ── */
 #mobile-more-panel {
-  display: none;
+  display: block;
   position: fixed;
-  bottom: 60px; left: 0; right: 0;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  z-index: 199;
-  padding: 10px 0;
-  transform: translateY(100%);
-  transition: transform .25s ease;
+  bottom: 0; left: 0; right: 0;
+  background: #0f0f12;
+  border-top: 1px solid #1e1e26;
+  border-radius: 20px 20px 0 0;
+  z-index: 299;
+  padding: 8px 0 calc(env(safe-area-inset-bottom, 0px) + 70px);
+  transform: translateY(110%);
+  transition: transform .28s cubic-bezier(.4,0,.2,1);
 }
-#mobile-more-panel.open {
-  transform: translateY(0);
+#mobile-more-panel.open { transform: translateY(0); }
+
+.more-handle {
+  width: 36px; height: 4px;
+  background: #2a2a35;
+  border-radius: 2px;
+  margin: 10px auto 14px;
 }
 .more-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 11px 20px;
+  gap: 14px;
+  padding: 13px 22px;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text2);
+  font-size: 14px;
+  font-weight: 700;
+  color: #9898b0;
   -webkit-tap-highlight-color: transparent;
+  transition: color .12s;
 }
-.more-item svg { width: 16px; height: 16px; opacity: .7; }
-.more-item.active { color: var(--accent); }
-.more-item.active svg { opacity: 1; }
+.more-item:active { background: rgba(255,255,255,.03); }
+.more-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+.more-item.active { color: #ff3e3e; }
+
 .more-overlay {
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 198;
+  z-index: 298;
+  background: rgba(0,0,0,.5);
+  backdrop-filter: blur(2px);
 }
 .more-overlay.open { display: block; }
 
+/* ══ MEDIA QUERY MOBILE ══ */
 @media (max-width: 768px) {
-  /* Cache la sidebar desktop */
+  /* Cache sidebar desktop */
   #sidebar { display: none !important; }
 
-  /* Affiche la bottom nav */
-  #bottom-nav { display: flex; }
+  /* Affiche bottom nav */
+  #bottom-nav { display: flex !important; }
 
-  /* App prend tout l'écran */
-  #app { flex-direction: column; height: 100dvh; }
-  #main { flex: 1; overflow: hidden; min-height: 0; }
+  /* Layout */
+  #app { flex-direction: column !important; height: 100dvh !important; }
+  #main { flex: 1 !important; overflow: hidden !important; min-height: 0 !important; }
 
-  /* Topbar mobile réduite */
-  .topbar {
-    padding: 0 14px;
-    height: 48px;
-  }
-  .topbar-title { font-size: 13px; }
-  .last-sync-txt { display: none; }
-
-  /* Contenu : padding bottom pour la bottom nav */
-  .content {
-    padding: 14px 14px 74px;
-  }
-
-  /* Grilles → 1 colonne */
-  .g2, .g3, .g4 { grid-template-columns: 1fr !important; }
-
-  /* Graphiques plus petits */
-  .chart-wrap { height: 160px !important; }
-
-  /* Cards */
-  .card { padding: 12px 14px; }
-  .sv { font-size: 20px; }
-
-  /* Section headers en colonne */
-  .sh { flex-direction: column; gap: 8px; }
-  .sh select { width: 100% !important; }
-
-  /* Tableau vidéos → scroll horizontal */
-  .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  table { min-width: 600px; }
-
-  /* Kanban → scroll horizontal */
-  .kb-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .kcol { min-width: 160px; width: 160px; }
-
-  /* Trend cards */
-  .trend-card { flex-wrap: wrap; gap: 8px; }
-
-  /* Modals plein écran mobile */
-  .modal { width: 100% !important; max-width: 100% !important; border-radius: 16px 16px 0 0; position: fixed; bottom: 0; left: 0; right: 0; max-height: 90vh; overflow-y: auto; }
-  .modal-bg { align-items: flex-end !important; }
-
-  /* Toast en bas centré */
-  #toast { bottom: 70px; right: 14px; left: 14px; max-width: 100%; }
-
-  /* AI grid → 1 col */
-  .ai-grid { grid-template-columns: 1fr !important; }
-
-  /* Idea cards */
-  .idea-card { flex-wrap: wrap; }
-
-  /* Hide topbar badge */
+  /* Topbar */
+  .topbar { padding: 0 16px !important; height: 50px !important; }
+  .topbar-title { font-size: 14px !important; }
+  .last-sync-txt { display: none !important; }
   #topbar-badge { display: none !important; }
 
-  /* Bouton sync plus petit */
-  #btn-refresh { font-size: 10px; padding: 5px 9px; }
+  /* Content — padding bottom pour laisser place à la nav */
+  .content { padding: 14px 14px 80px !important; }
 
-  /* Comparison input row */
-  .cmp-row { flex-direction: column !important; }
+  /* Grilles → 1 colonne */
+  .g2, .g3, .g4 { grid-template-columns: 1fr !important; gap: 10px !important; }
+
+  /* Graphiques */
+  .chart-wrap { height: 170px !important; }
+
+  /* Cards */
+  .card { padding: 12px 14px !important; }
+  .sv { font-size: 22px !important; }
+
+  /* Section headers */
+  .sh { flex-direction: column !important; gap: 10px !important; align-items: flex-start !important; }
+  .sh select, .sh button { width: 100% !important; }
+  .sh > div:last-child { width: 100% !important; display: flex; flex-direction: column; gap: 8px; }
+
+  /* Tableau vidéos */
+  .tbl-wrap { overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
+  table { min-width: 580px !important; }
+
+  /* Kanban */
+  .kb-wrap { overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
+  .kcol { min-width: 155px !important; width: 155px !important; }
+
+  /* Modals → bottom sheet */
+  .modal-bg { align-items: flex-end !important; padding: 0 !important; }
+  .modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-radius: 20px 20px 0 0 !important;
+    position: relative !important;
+    max-height: 88vh !important;
+    overflow-y: auto !important;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px) !important;
+  }
+
+  /* Toast */
+  #toast { bottom: 72px !important; right: 12px !important; left: 12px !important; max-width: 100% !important; }
+
+  /* Divers */
+  .ai-grid { grid-template-columns: 1fr !important; }
+  .trend-card { flex-wrap: wrap !important; gap: 8px !important; }
+  .idea-card { gap: 8px !important; }
+  #btn-refresh { font-size: 11px !important; }
 }
 </style>
 </head>
@@ -2204,38 +2210,35 @@ function parseDurSec(dur){if(!dur)return 0;const m=dur.match(/PT(?:(\d+)H)?(?:(\
 </script>
 <!-- BOTTOM NAV MOBILE -->
 <nav id="bottom-nav">
-  <div class="bnav-items">
-    <button class="bnav-item active" id="bn-dashboard" onclick="nav('dashboard',document.querySelector('.nav-item'));mobileNav('dashboard',this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+  <div class="bnav-safe">
+    <button class="bnav-item active" id="bn-dashboard" onclick="mobileNav('dashboard',this)">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
       <span>Dashboard</span>
-      <div class="bnav-dot"></div>
     </button>
     <button class="bnav-item" id="bn-videos" onclick="mobileNav('videos',this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/></svg>
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/></svg>
       <span>Vidéos</span>
-      <div class="bnav-dot"></div>
     </button>
     <button class="bnav-item" id="bn-trends" onclick="mobileNav('trends',this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
       <span>Tendances</span>
-      <div class="bnav-dot"></div>
     </button>
     <button class="bnav-item" id="bn-planning" onclick="mobileNav('planning',this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
       <span>Planning</span>
-      <div class="bnav-dot"></div>
     </button>
     <button class="bnav-item" id="bn-more" onclick="toggleMorePanel()">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></svg>
       <span>Plus</span>
-      <div class="bnav-dot"></div>
     </button>
   </div>
+  <div class="bnav-inset"></div>
 </nav>
 
 <!-- MORE PANEL (pages secondaires) -->
 <div class="more-overlay" id="more-overlay" onclick="closeMorePanel()"></div>
 <div id="mobile-more-panel">
+  <div class="more-handle"></div>
   <div class="more-item" onclick="mobileNav('analytics',null);closeMorePanel()">
     <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
     Analytics
